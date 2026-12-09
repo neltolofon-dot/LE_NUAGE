@@ -373,9 +373,12 @@ contracts::Result<ChaosSchedule> ChaosGenerator::generate(
                 normal.at = end;
                 normal.type = std::string(kLoadNormal);
                 normal.subject = host.id.toString();
+                // A normalisation event reports normal load, not the spike value:
+                // the controller must see the load actually going down.
+                constexpr std::uint32_t kNormalLoadPercent = 25;
                 normal.detail = detailHead(seed_, kLoadNormal) + ",\"host\":\"" + safeHost +
                                 "\",\"zone\":\"" + safeZone +
-                                "\",\"loadPercent\":" + std::to_string(loadPercent) + "}";
+                                "\",\"loadPercent\":" + std::to_string(kNormalLoadPercent) + "}";
                 events.push_back(normal);
             }
         }

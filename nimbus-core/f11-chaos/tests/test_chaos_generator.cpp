@@ -245,6 +245,31 @@ private slots:
         }
     }
 
+    void loadSpikeAndNormalisationCarryTheirOwnValues() {
+        SplitMix64Rng rng(777U);
+        ChaosGenerator generator(rng, 777U, makeFullProfile());
+        const auto schedule = generator.generate(makeInventory());
+        QVERIFY(schedule.isOk());
+
+        bool sawSpike = false;
+        bool sawNormal = false;
+        for (const auto& event : schedule.value().events()) {
+            if (!typeIs(event, kLoadSpike) && !typeIs(event, kLoadNormal)) continue;
+            const auto pos = event.detail.find("\"loadPercent\":");
+            QVERIFY(pos != std::string::npos);
+            const int value = std::stoi(event.detail.substr(pos + 14));
+            if (typeIs(event, kLoadSpike)) {
+                sawSpike = true;
+                QVERIFY(value >= 70 && value <= 99);
+            } else {
+                sawNormal = true;
+                QVERIFY(value <= 30);
+            }
+        }
+        QVERIFY2(sawSpike, "no load.spike event");
+        QVERIFY2(sawNormal, "no load.normal event");
+    }
+
     void emptyInventoryGivesEmptySchedule() {
         ChaosInventory empty;
         SplitMix64Rng rng(9U);
