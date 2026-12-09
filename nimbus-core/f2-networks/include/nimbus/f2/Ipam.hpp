@@ -38,6 +38,13 @@ public:
     /// Drops every expired reservation with reservedUntil <= now; returns count.
     std::size_t releaseExpired(contracts::Tick now);
 
+    /// Registers an address that already exists outside this allocator (used when
+    /// reloading persisted allocations). Fails with Conflict when the address is
+    /// out of the pool, reserved, or already leased.
+    [[nodiscard]] contracts::Result<void> reserve(const IPv4Address& address,
+                                                  const contracts::ResourceId& owner,
+                                                  contracts::Tick reservedUntil = 0);
+
     /// Returns the allocation for an address or NotFound when it is not leased.
     [[nodiscard]] contracts::Result<contracts::IpAllocation> find(
         const IPv4Address& address) const;

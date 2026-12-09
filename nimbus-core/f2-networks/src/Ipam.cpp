@@ -78,6 +78,25 @@ std::size_t Ipam::releaseExpired(contracts::Tick now) {
     return released;
 }
 
+contracts::Result<void> Ipam::reserve(const IPv4Address& address,
+                                      const contracts::ResourceId& owner,
+                                      contracts::Tick reservedUntil) {
+    if (!hasSpace_ || address.value() < low_ || address.value() > high_) {
+        return contracts::Error{contracts::ErrorCode::InvalidArgument,
+                                "address " + address.toString() +
+                                    " is outside the allocatable range of " + pool_.toString()};
+    }
+    if (leases_.find(address.value()) != leases_.end()) {
+        return contracts::Error{contracts::ErrorCode::Conflict,
+                                "address already allocated: " + address.toString()};
+    }
+    Lease lease;
+    lease.owner = owner;
+    lease.reservedUntil = reservedUntil;
+    leases_.emplace(address.value(), lease);
+    return contracts::Result<void>{};
+}
+
 contracts::Result<contracts::IpAllocation> Ipam::find(const IPv4Address& address) const {
     const auto it = leases_.find(address.value());
     if (it == leases_.end()) {
