@@ -1,8 +1,8 @@
 # Exigences et critères d’acceptation
 
 Source : cahier des charges, parties 4 et 6 (pages 8–12). Chaque ligne est obligatoire.
-La matrice initiale ci-dessous conserve les critères du socle ; pour F5, S2, S5 et
-les aspects IAM de S3/S8, le suivi de livraison en fin de document remplace le
+La matrice initiale ci-dessous conserve les critères du socle ; pour F5, F7 et
+les aspects couverts de S1/S2/S3/S5/S7/S8, les suivis en fin de document remplacent le
 statut initial. Aucun test IAM ne valide le moteur cloud réel ni les scènes finales.
 
 ## Matrice fonctionnelle complète
@@ -60,3 +60,19 @@ Rendre rapport papier relié, PowerPoint, dépôt Git avec historique et archive
 | S8 — politiques seulement | JSON borné, champs/types/conditions invalides rejetés ; corruption de politique persistée : refus par défaut. | Trames TCP, plans CIDR moteur, limites de débit et autres fichiers. |
 
 Commandes, résultats exacts et limites de validation : [PROGRESS-NEL.md](PROGRESS-NEL.md).
+
+## Suivi de livraison F7
+
+| Exigence | Réalisation et preuve | Limites |
+|---|---|---|
+| F7 | Serveur/client TCP loopback, cadrage borné, JSON strict, canonisation entière et HMAC-SHA256 OpenSSL ; véritable IAM, sessions signées à l'émission, nonce persistant, débit global/locataire, idempotence persistante des créations de ressources. Tests `api.protocol`, `api.tcp`. | Moteur réel et audit F9 à injecter ; l'hôte autonome ne les simule pas et refuse les succès correspondants. |
+| S1 — API | Signature incorrecte et rejouée, horodatage hors fenêtre, recul d'horloge après redémarrage, jeton expiré/révoqué et compte de signature différent : refus vérifiés sur TCP réel. | Loopback signé, sans chiffrement TLS du transport. La clé de signature ne circule pas ; les jetons sont transmis localement. HMAC seul ne prouve pas MFA. |
+| S3 — frontière API | Réponses identiques absent/étranger, identité issue du jeton et de la clé configurée ; lecture exacte autorisée sans droit global, liste filtrée ; refus de champs d'identité injectés. | Preuves avec moteur double de test tenant-scopé ; moteur de Steve encore à intégrer. |
+| S7 — API | Limites des connexions, trames, buffers et requêtes ; débit global et locataire, y compris connexion ; journal de nonces/idempotence borné, saturation refusée. | Quotas de placement et facturation restent F3/F10. Débit en mémoire : budget réinitialisé au redémarrage, nonces/idempotence restent persistants. |
+| S8 — réseau | UTF-8 strict (y compris tronqué), doublons JSON, flottants, profondeur/taille/types/champs invalides refusés ; fragmentation et trames coalescées testées. | Ne valide pas les plans réseau ni tous les autres formats métier. |
+
+Validation finale : compilation Debug depuis un dossier vierge avec `-Werror`,
+CTest **11/11** (36,59 s), ASan avec détection des fuites **11/11** (69,03 s),
+codes de sortie 0 ; aucun avertissement détecté. S9 (chaîne/détection) et S10
+global ne sont pas revendiqués. Reprise d'idempotence : effet incertain bloqué,
+résultat connu avec audit en attente récupérable sans réexécution.

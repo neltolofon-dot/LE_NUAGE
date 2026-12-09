@@ -2,7 +2,7 @@
 
 Plan de contrôle pédagogique d’Harmattan Cloud : ressources entièrement simulées, exécution locale et démonstration hors ligne. Aucun hyperviseur, conteneur réel ou service tiers n’est appelé.
 
-> **Phase B — IAM.** Le socle est publié sur `main` (SHA `1ba85bd5fcbe07d498904d215e57f595ca220b38`). Sur `feat/security-console`, l'IAM dispose d'une implémentation SQLite et de tests réels : politiques, groupes/rôles, conditions, plafonds et sessions révocables. Consulter [IAM](docs/IAM.md) et [progression](docs/PROGRESS-NEL.md) pour les preuves et limites. Les autres modules métier et le serveur TCP restent à implémenter ; les tests IAM ne prouvent pas le moteur cloud de Steve.
+> **Phase B — IAM et API TCP.** Le socle est publié sur `main` (SHA `1ba85bd5fcbe07d498904d215e57f595ca220b38`). Sur `feat/security-console`, IAM et serveur/client TCP disposent d'implémentations et de tests réels. Consulter [IAM](docs/IAM.md), [protocole](docs/PROTOCOL.md) et [progression](docs/PROGRESS-NEL.md) pour les preuves et limites. L'hôte autonome n'intègre pas encore le moteur réel ni F9 : il refuse les succès nécessitant ces adaptateurs. Les tests avec doubles ne prouvent pas leur fonctionnement.
 
 ## Dépendances
 
@@ -36,7 +36,7 @@ cmake --build --preset debug -j4
 ctest --test-dir build-debug --output-on-failure
 ```
 
-Lancement des **placeholders**, depuis la racine :
+Lancement des composants, depuis la racine :
 
 ```sh
 ./build-debug/nimbus-api/nimbus-api-server
@@ -45,7 +45,23 @@ Lancement des **placeholders**, depuis la racine :
 ./build-debug/nimbus-console/nimbus-console
 ```
 
-Ils ne constituent pas encore une plateforme ni un serveur opérationnel. La console nécessite une session graphique.
+`hotes`, `chacal` et la console sont encore des placeholders dans cette branche.
+La console nécessite une session graphique.
+
+Le serveur exige `NIMBUS_STATE_DIR` (dossier existant privé, mode 0700) et
+`NIMBUS_KEY_FILE` (fichier privé mode 0600, hors dépôt). Le fichier JSON contient
+exactement `keyId`, `actor` (identifiant public IAM) et `secretHex` (32 octets
+générés par CSPRNG, encodés en hexadécimal minuscule). Ne jamais commiter ce
+fichier ni afficher sa clé. Le port se configure avec `NIMBUS_PORT` (4545 par
+défaut) ; écoute exclusivement sur `127.0.0.1`.
+
+Le provisionnement local explicite `NIMBUS_BOOTSTRAP=1` crée un compte et affiche
+uniquement son identifiant public à reporter dans le fichier ; désactiver ensuite
+cette option. Les permissions applicatives sont provisionnées par IAM, jamais
+par une identité déclarée dans une requête client. L'hôte autonome n'injecte
+aucun faux moteur/audit : sans les adaptateurs réels, les opérations renvoient
+une indisponibilité, y compris la connexion sans audit. Les tests TCP injectent
+leurs doubles explicitement dans un thread serveur.
 
 Sanitizers, séparément avec un compilateur compatible :
 
@@ -59,6 +75,10 @@ ctest --preset tsan
 ```
 
 Résultats réellement obtenus sur le socle : `cmake --preset asan` + build + `ctest --preset asan` → **6/6 tests réussis** avec `ASAN_OPTIONS=detect_leaks=1`. `cmake --preset tsan` a été configuré avec succès mais **non compilé ni exécuté** ; sa configuration ne constitue pas une preuve S10. Relancer ces commandes après chaque lot de code métier.
+
+Après F7 : **11/11 Debug** depuis un dossier vierge avec `NIMBUS_WERROR=ON`,
+et **11/11 ASan** avec détection des fuites ; sorties 0. Logs et limites dans
+`docs/PROGRESS-NEL.md`. TSan n'a toujours pas été exécuté.
 
 ## Collaboration et documentation
 

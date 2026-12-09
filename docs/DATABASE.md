@@ -1,6 +1,6 @@
 # Persistance SQLite — schéma prévu
 
-**État : IAM implémenté ; autres bases à réaliser.** F5 utilise `IamStore` et le
+**État : IAM et base API implémentés ; autres bases à réaliser.** F5 utilise `IamStore` et le
 schéma dédié `database/schema/iam_001.sql`, miroir du schéma exécutable dans
 `IamStore.cpp`. Les tests créent de vraies bases temporaires, les ferment et les
 rouvrent. Le grand schéma initial `001_initial.sql` reste une spécification du
@@ -14,9 +14,23 @@ CPU/RAM/stockage et utilisateur sont persistés. Toute erreur de chargement de
 politique rend l'autorisation indisponible : ne jamais ignorer une politique
 corrompue, notamment un refus. Le provisionnement est local et doit être scellé.
 
+F7 utilise `database/schema/api_001.sql`, miroir du schéma exécutable dans
+`nimbus-api/src/Server.cpp`. `api_meta` conserve le seuil temporel anti-recul ;
+`api_nonces` conserve les nonces jusqu'à la fin de leur fenêtre d'admissibilité,
+avec index d'expiration ; `api_commands` contient l'empreinte métier liée à
+l'acteur, le résultat non sensible et son état de livraison d'audit.
+Les clés de signature et jetons de session ne sont pas persistés dans cette
+base. États : 0 incertain, 2 résultat connu/audit en attente, 1 terminé/audité.
+Ne pas supprimer une réservation incertaine pour permettre une nouvelle
+tentative. Voir `INTEGRATION-SECURITY.md` pour les limites inter-bases.
+
 ## Répartition et schéma logique
 
-Chaque ligne décrit les colonnes et contraintes minimales à formaliser dans la migration. Les identifiants sont des BLOB de 16 octets ; dates en `Tick` entier. Les références inter-bases sont vérifiées par les services, pas par des clés étrangères SQLite inexistantes entre bases indépendantes.
+Chaque ligne décrit la cible initiale, pas la liste exacte des migrations déjà
+exécutées. Les schémas IAM/API dédiés ci-dessus font autorité pour leur état
+actuel : identifiants en texte hexadécimal de 128 bits, dates en `Tick` entier.
+Les références inter-bases sont vérifiées par les services, pas par des clés
+étrangères SQLite inexistantes entre bases indépendantes.
 
 | Base / propriétaire | Table | Colonnes principales et contraintes prévues |
 |---|---|---|

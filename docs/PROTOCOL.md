@@ -1,6 +1,10 @@
-# Protocole TCP local — spécification à implémenter
+# Protocole TCP local — F7
 
-**Le serveur TCP n’est PAS encore implémenté. Ce document est la SPEC à implémenter**, pas une description de service disponible. Les choix chiffrés ci-dessous précisent les bornes laissées ouvertes par le PDF.
+Implémentation : `nimbus-api/include/nimbus/api/{Protocol,Server}.hpp` et
+`nimbus-api/src/{Protocol,Server}.cpp`. Les tests utilisent le véritable IAM et de
+vraies connexions TCP localhost. Les doubles de moteur et d'audit sont réservés
+aux tests ; l'exécutable autonome ne les utilise pas. Les résultats de validation
+et les limites d'intégration sont consignés dans `PROGRESS-NEL.md`.
 
 ## Transport et enveloppe
 
@@ -17,10 +21,18 @@ JSON compact canonique : clés d’objets triées récursivement par octets UTF-
 Méthode majuscule et chemin exact commençant par `/`, sans query string ni décodage alternatif. La chaîne signée est le JSON canonique de l’objet :
 
 ```json
-{"method":"POST","nonce":"nonce-fictif","params":{},"path":"/resources","timestamp":1000}
+{"keyId":"identifiant-public","method":"POST","nonce":"nonce-fictif","params":{},"path":"/resources","timestamp":1000}
 ```
 
-Signature : **HMAC-SHA256** sur ces octets, avec la clé secrète du compte ; hexadécimal minuscule de 64 caractères. `keyId` identifie la clé sans la révéler ; comparaison en temps constant. Ni clé secrète ni jeton secret dans la signature canonique ou les journaux.
+Signature : **HMAC-SHA256** sur ces octets, avec la clé secrète du compte ; hexadécimal minuscule de 64 caractères. `keyId` identifie la clé sans la révéler ; comparaison en temps constant. La clé de signature ne circule jamais ; aucun secret ni jeton n'est écrit dans les journaux.
+
+Précision de sécurité F7 : `keyId` est également signé afin de lier la preuve
+à la clé configurée. Le champ `canonical` du DTO n'est jamais une autorité :
+serveur et client reconstruisent la représentation depuis les champs validés.
+Lorsqu'un jeton de session figure dans les paramètres, il est inclus dans la
+signature pour empêcher sa substitution, mais ni ces octets ni leur empreinte
+brute ne doivent être exportés dans l'audit. L'audit utilise une représentation
+expurgée séparée. Une signature HMAC n'est pas une preuve de MFA.
 
 Pour une création, `params` contient aussi la clé d’idempotence, donc elle est signée ; le champ d’enveloppe doit lui être identique. Adapter `ApiRequest.idempotencyKey` uint32 en chaîne décimale canonique pour `ICloudEngine` ; 0 signifie absence, création refusée sans clé non nulle. Une évolution vers des clés opaques exige modification coordonnée des contrats.
 
@@ -35,6 +47,14 @@ Débit cible par tenant : seau de 100 jetons, renouvellement 20/s, une requête 
 Idempotence : persister `(tenant, clé, empreinte demande, résultat)` ; doublon identique restitue la réponse sans second effet ; contenu différent sous même clé : Conflict. Nouveau nonce pour une nouvelle tentative signée. Ne pas expirer une clé tant que cela peut dupliquer une création encore rejouable.
 
 Tenant toujours issu d’`AuthContext` vérifié, jamais de `params`. Autorisation avant effet, refus par défaut ; audit de chaque appel, sans données sensibles. Les lectures/mutations d’identifiants étrangers sont indiscernables des inexistants.
+
+Pour autoriser une lecture avec conditions sur les étiquettes ou le type,
+l'API doit d'abord résoudre les métadonnées dans le périmètre du locataire
+authentifié. Cette résolution reste interne : aucune ressource n'est renvoyée
+avant décision IAM sur son véritable identifiant/type/étiquettes. Une liste
+est filtrée ressource par ressource. Ne pas exiger un droit supplémentaire sur
+un identifiant fabriqué à partir du locataire : cela invaliderait les politiques
+de moindre privilège portant sur une ressource exacte.
 
 ## Réponses et statuts
 
@@ -55,4 +75,50 @@ JSON canonique avec `status`, `code`, `body`, `requestId` (voir `ApiResponse`). 
 
 Le code interne peut distinguer les causes pour l’audit, mais une famille d’erreurs d’authentification ne doit pas révéler comptes ou clés existants. Les codes `ErrorCode` 0–16 restent ceux des contrats. Les cas sans trame fiable peuvent se terminer par fermeture plutôt que réponse ; ils restent comptés et audités de façon bornée.
 
-À produire avant compatibilité revendiquée : vecteurs de canonisation/HMAC communs client/serveur, tests fragmentation TCP, rejeu, idempotence, bornes, erreurs uniformes et crash/reprise.
+Couverture exécutée : vecteurs de canonisation/HMAC, fragmentation/coalescence
+TCP, rejeu persistant, idempotence, bornes et erreurs uniformes. La reprise est
+testée par réouverture de la base API avec un moteur double conservé et des
+échecs d'audit injectés ; cela ne démontre pas une transaction distribuée ni la
+reprise du moteur réel après destruction d'un processus.
+
+## Routes exposées
+
+| Route | Paramètres métier | Contrôle |
+|---|---|---|
+| `POST /sessions` | `durationMs` optionnel, de 1 à 3 600 000 ms | Signature valide d'une clé configurée pour un compte actif ; aucune identité/MFA déclarée par le client |
+| `POST /roles/assume` | `sessionToken`, `roleId`, `durationMs` | IAM F5 sur le rôle du même locataire |
+| `POST /sessions/revoke` | `sessionToken`, `sessionId` | Propre session ou droit IAM de révocation |
+| `DELETE /sessions/<id>` | `sessionToken` | Même contrôle de révocation |
+| `GET /resources` | `sessionToken` | Au plus 200 ressources, chacune autorisée avant retour |
+| `GET /resources/<id>` | `sessionToken` | Lecture filtrée par locataire, décision IAM sur les métadonnées réelles |
+| `POST /resources` | `sessionToken`, `idempotencyKey`, `kind`, `name`, `image`, `flavor`, `zone`, `cpuMilli`, `ramMiB`, `storageMiB` | IAM création et plafonds avant appel du moteur |
+
+Les créations exposées ici concernent VM (`VirtualMachine`), conteneurs simulés
+(`Container`) et volumes (`Volume`). Les autres routes et types sont refusés.
+Les paramètres optionnels et leurs types restent strictement validés : ne pas
+ajouter tenant, acteur, MFA ou rôle assumé aux paramètres.
+
+Le jeton est inclus dans les paramètres signés pour les routes authentifiées.
+Le compte associé à la clé de signature doit être celui de la session, y compris
+pour un rôle assumé. La réponse de connexion fournit `sessionToken`, `sessionId`
+et `expiresAt`. Les jetons ne sont pas stockés dans le journal d'idempotence API.
+
+`TcpApiClient` implémente `IApiClient`, signe les champs et utilise une connexion
+loopback bornée par appel. C'est un client synchrone : l'appeler depuis un worker,
+jamais depuis le fil graphique. `canonical` et `signatureHex` du DTO ne remplacent
+pas le recalcul par le client.
+
+## Reprise et dépendances
+
+`api.sqlite` appartient au thread serveur : `api_meta` conserve un seuil temporel
+durable, `api_nonces` les nonces encore admissibles, `api_commands` les résultats
+et états d'idempotence. Un recul d'horloge incompatible avec le seuil enregistré
+provoque un refus, pas une remise à zéro de l'anti-rejeu. Les réservations
+incertaines ne sont pas automatiquement recyclées ; voir
+`INTEGRATION-SECURITY.md`.
+
+`Server` reçoit des adaptateurs `ICloudEngine` et `IAuditLog`. Sans audit
+configuré, les opérations, y compris l'émission de session, refusent le succès.
+Sans moteur configuré, les routes de ressources sont indisponibles. L'hôte
+autonome fournit le transport mais attend ces intégrations : il ne démontre pas
+le moteur réel ou le journal chaîné F9.

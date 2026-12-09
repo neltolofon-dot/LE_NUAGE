@@ -2,9 +2,16 @@
 
 ## Phase A — faite : socle
 
-Contrats partagés, CMake/presets, tests de contrats et placeholders. Résultats communiqués : build debug OK, six tests CTest passent. Cela ne valide aucune F1–F12. Push `main` en attente d’un token GitHub ; `feat/security-console` sera créée depuis le socle. Validation finale de cette documentation par l’orchestrateur.
+Contrats partagés, CMake/presets, tests de contrats et placeholders. Socle publié
+sur `main` (`1ba85bd`), branche `feat/security-console` créée et publiée.
+F5 livré au niveau bibliothèque (`3da6b98`), validation Debug/ASan : 9/9.
+Cela ne valide ni le moteur cloud de Steve ni les scènes finales.
 
-## Phase B — à réaliser
+## Phase B — F5 et F7 livrés, prochaine étape F9
+
+F7 : correctif IAM `696dd7b`, API `5217ede`. Validation finale Debug/ASan :
+11/11 dans chaque configuration ; limites d'intégration dans `PROGRESS-NEL.md`.
+Le moteur réel et le journal F9 ne sont pas remplacés par les doubles des tests.
 
 | Ordre / priorité | Nel : `feat/security-console` | Dépendances et preuve attendue |
 |---|---|---|

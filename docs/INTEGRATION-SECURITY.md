@@ -20,6 +20,41 @@ Les contrats publiés restent inchangés.
 Les bases séparées ne garantissent pas une transaction atomique globale.
 Ne pas présenter trois écritures successives comme atomiques.
 
+### Frontière API F7 : stratégie conservatrice
+
+L'API réserve durablement une clé `(locataire, clé d'idempotence)` avant toute
+création. La réservation comporte l'acteur et une empreinte des paramètres
+métier, indépendante du jeton, du nonce et de l'horodatage. Un seul propriétaire
+de la réservation peut appeler le moteur. Une nouvelle tentative doit être
+réauthentifiée et réautorisée, même si une réponse est déjà enregistrée.
+
+Une réservation inachevée après crash est **incertaine**, pas une invitation à
+réexécuter. Elle ne doit jamais expirer automatiquement vers une nouvelle
+création. Cette règle évite un doublon mais peut bloquer une opération qui n'a
+finalement eu aucun effet. La résolution nécessite une preuve issue du moteur.
+
+L'intention auditée précède l'effet. Le résultat et l'état de livraison de sa
+preuve sont persistés dans la base API. Un échec de l'audit après mutation ne
+garantit aucun rollback : retourner une indisponibilité, conserver l'état et ne
+pas rappeler le moteur. Aucun succès audité ne doit être renvoyé avant livraison
+de la preuve correspondante.
+
+États du journal d'idempotence API : `0` = réservation/effet potentiellement
+incertain, `2` = résultat connu mais audit de fin non confirmé, `1` = résultat
+confirmé et audit livré. Une reprise de `2` peut livrer la preuve puis restituer
+le résultat sans réexécuter ; une reprise de `0` reste bloquée. Le rejeu d'un
+événement d'audit peut produire plusieurs livraisons : F9 devra corréler et
+dédupliquer lorsque nécessaire. Aucune garantie « exactement une livraison »
+n'est annoncée.
+
+Les requêtes signées et les événements d'audit n'ont pas la même projection :
+les premières incluent le jeton pour le lier à la signature ; les seconds
+expurgent les champs sensibles **avant** calcul de l'empreinte.
+
+Ces règles ne remplacent pas l'outbox transactionnelle du moteur : la fenêtre
+entre mutation moteur et persistance API reste non atomique. Les garanties
+effectivement testées sont consignées dans `PROGRESS-NEL.md`.
+
 Direction proposée : une outbox dans la base du propriétaire de la mutation.
 La transaction métier contient la mutation, l'identifiant de commande,
 l'empreinte de la demande, le résultat et les événements à livrer. Des lecteurs

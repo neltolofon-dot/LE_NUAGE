@@ -73,6 +73,14 @@ Référence : tous les en-têtes de `contracts/include/nimbus/contracts/`. Les i
 
 `IAuditLog` : `append` (échec fermé : échec de l’appel entier), `query`, `anomalies`, `verifyChain` (0 si valide, sinon premier lien fautif indexé à partir de 1).
 
+Précision F7 pour le consommateur API : puisque les paramètres signés peuvent
+contenir un jeton de session, `AuditEvent::requestHash` est calculé à partir
+d'une projection canonique **expurgée**, et non du message signé brut.
+Ne pas journaliser ni condenser la valeur du jeton, d'une clé ou d'un secret.
+Une erreur d'audit après mutation ne signifie pas rollback ; conserver le
+résultat et sa preuve non livrée, sans réexécuter l'effet. Les méthodes et
+champs du contrat restent inchangés.
+
 ### `Billing.hpp` — Nel
 
 `UsageEvent` : séquence, période, tenant, ressource, gabarit, cpuSeconds, storageMiBSeconds, trafficMiB. `Quota` : maxima VM/CPU/RAM/stockage/réseaux et limites monétaires souple/dure. `QuotaUsage` : consommations correspondantes et dépense.

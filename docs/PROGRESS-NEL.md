@@ -3,8 +3,8 @@
 ## État courant
 
 - **Branche** : `feat/security-console` exclusivement.
-- **Dernier commit métier publié** : `3da6b9836e987ae08af7e2d1bae08dfb90c68b10`
-  (`feat(iam): implement tenant-isolated policies and revocable role sessions`).
+- **Dernier commit métier publié** : `5217ede39ded443f7ed247214a6bd3a4345363d4`
+  (`feat(api): secure loopback TCP with IAM authentication and durable replay protection`).
   Push réussi et SHA vérifié via `git ls-remote origin refs/heads/feat/security-console`.
   La note de livraison est dans le commit documentaire suivant ; `git log -1`
   donne son SHA sans référence circulaire.
@@ -12,6 +12,61 @@
   Validation finale après revue et corrections : Debug 9/9, ASan 9/9,
   compilations et tests avec codes de sortie 0, aucun avertissement détecté.
 - **Responsabilités** : F5, F6, F7, F8, F9, F10, F12, Chacal, architecture, documentation, intégration.
+
+## F7 livré — bibliothèque et transport, intégrations encore explicites
+
+- Serveur réel QTcpServer/QTcpSocket sur loopback et client `IApiClient`.
+- Cadrage big-endian, JSON borné strict/int64, UTF-8 et doublons validés ;
+  canonisation déterministe, HMAC-SHA256 OpenSSL liant `keyId` et les paramètres.
+- Émission de session après signature valide, véritable IAM, MFA faux ;
+  sessions expirables/révocables et rôles assumés, identité client jamais adoptée.
+- Anti-rejeu SQLite persistant avec seuil anti-recul et rétention des dates
+  futures admissibles ; limitation globale et par locataire, connexion comprise.
+- Idempotence persistante des créations de ressources, empreinte métier liée à
+  l'acteur ; revalidation IAM sur retry, reprise d'audit sans réexécuter le moteur.
+- `IAuditLog` injecté, refus fermé en cas d'échec ; état incertain durable.
+  Aucun secret/jeton ni son empreinte brute dans l'audit.
+- Fichiers : `nimbus-api/**`, `database/schema/api_001.sql`, correctif IAM et
+  documentation de protocole/cohérence. Contrats communs et fichiers de Steve
+  inchangés.
+
+### Commits publiés
+
+- `696dd7b471ca6dbb0d9039cce2ab363d399fb36f` : recyclage IAM et pont privé d'émission.
+- `5217ede39ded443f7ed247214a6bd3a4345363d4` : API et tests F7.
+- Documentation de livraison : commit suivant ; consulter `git log -1`.
+
+### Validation finale réellement exécutée
+
+```sh
+cmake -S . -B build-f7-debug -DCMAKE_BUILD_TYPE=Debug -DNIMBUS_WERROR=ON
+cmake --build build-f7-debug -j4
+QT_QPA_PLATFORM=offscreen ctest --test-dir build-f7-debug --output-on-failure
+cmake --preset asan
+cmake --build --preset asan -j4
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 QT_QPA_PLATFORM=offscreen ctest --preset asan --output-on-failure
+```
+
+Configuration et compilations : sorties 0, aucun avertissement détecté.
+Debug depuis dossier vierge : **11/11**, 36,59 s, sortie 0.
+ASan : **11/11**, 69,03 s, sortie 0. La seule modification suivant ces tests
+était `err.flush()` dans l'hôte autonome avant sa boucle d'événements : les
+bibliothèques et tests sont inchangés. Cet exécutable a été recompilé en
+Debug/ASan (sorties 0) et vérifié par une connexion TCP autonome réelle :
+bootstrap 0, écoute loopback effective, requête sans adaptateur d'audit → 503.
+
+Logs : `/tmp/opencode/f7-final-{config,build,ctest,asan-config,asan-build,asan-test}.log`,
+`/tmp/opencode/f7-final-{host-build,asan-host-build}.log`,
+`/tmp/opencode/f7-standalone.log`. La clé temporaire du test autonome a été supprimée.
+
+Couverture API : HMAC connu, canonisation int64, signatures invalides, rejeu
+persistant et date future, rollback d'horloge, révocation/expiration, isolation,
+droits exacts sans droit global, refus après modification de politique sur un
+résultat déjà caché, rôle assumé restreint, débits global/locataire, erreur moteur
+503, fragmentation/coalescence, messages invalides, livraison d'audit échouée
+puis reprise et réservation incertaine non réexécutée.
+Le moteur et l'audit utilisés dans ces tests sont des doubles explicitement
+étiquetés ; aucune preuve du moteur réel ni de la chaîne F9 n'est revendiquée.
 
 ### F7 — lot IAM préparatoire
 
@@ -60,7 +115,7 @@ cmake --build --preset asan -j4
 ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 QT_QPA_PLATFORM=offscreen ctest --preset asan --output-on-failure
 ```
 
-Validation finale F5 au commit métier ci-dessus : compilations sans avertissement,
+Validation historique F5 au commit `3da6b9836e987ae08af7e2d1bae08dfb90c68b10` : compilations sans avertissement,
 9/9 Debug (0,72 s), 9/9 ASan (1,90 s), sorties 0. Inclut les régressions finales :
 joker vide rejeté sans accès invalide, CIDR non canonique rejeté et suspension de
 locataire appliquée immédiatement aux contextes déjà émis.
@@ -77,11 +132,14 @@ politiques refusée par défaut.
 
 - Le push du socle a réussi ; l'authentification GitHub CLI était disponible
   lors de la publication.
-- F5 local existe ; les autres modules métier restent non implémentés dans cette
-  branche. `hotes`, `chacal` et `nimbus-api-server` sont des placeholders.
-- Sessions initiales : provisionnement de confiance seulement ; appeler
-  `sealBootstrap()` avant tout client. F7 doit implémenter l'émission après
-  authentification signée ; jamais d'identité/MFA déclarée par le client.
+- F5/F7 existent. `hotes`, `chacal` et la console restent des placeholders dans
+  cette branche ; le moteur de Steve n'est pas intégré.
+- L'hôte API autonome n'injecte ni moteur réel ni audit F9 : il écoute réellement
+  mais refuse les opérations correspondantes (503), y compris la connexion
+  tant que l'audit est absent. Les tests injectent leurs adaptateurs.
+- Sessions initiales hors réseau : provisionnement de confiance seulement ;
+  `sealBootstrap()` avant tout client. L'émission TCP F7 est distincte et exige
+  la signature de la clé configurée pour le compte ; elle ne prouve pas MFA.
 - Registre de capacités locales borné à 4096 sessions actives, recyclable par
   purge/LRU ; une éviction impose de résoudre à nouveau le jeton. Origine
   fournie uniquement par le transport.
@@ -90,11 +148,21 @@ politiques refusée par défaut.
 - Ancien schéma IAM expérimental incompatible : erreur explicite, pas de migration
   destructive. Reprise et migrations à coordonner.
 - `FakeCloudEngine` est un **double de test** : il ne prouve pas que le moteur réel fonctionne.
+- Idempotence réservée aux créations de ressources exposées ; autres routes
+  (dont émission de jeton) ne partagent pas ce cache. Une réservation d'effet
+  incertain nécessite réconciliation manuelle, jamais réexécution automatique.
+- Pas de transaction atomique entre moteur, IAM, API et audit ; une erreur
+  après mutation ne garantit aucun rollback. L'audit peut être livré plusieurs
+  fois lors d'une reprise ; déduplication/corrélation à compléter avec F9.
+- Débit conservé en mémoire et renouvelé au redémarrage ; nonces et commandes
+  restent persistants/bornés. Un recul d'horloge est refusé.
+- Client synchrone à utiliser hors fil GUI. Transport loopback signé, sans TLS.
+- Route de changement d'état désiré non exposée (400). TSan et Windows non testés.
 
 ## Prochaine action précise
 
-Arrêt après F5 conformément à la mission. Prochaine étape : F7, protocole signé
-HMAC-SHA256, preuve d'identité, anti-rejeu, limites et idempotence. Prévoir une
-émission authentifiée et une gestion bornée/recyclable des capacités sans
-réactiver le provisionnement. Coordonner quotas pré-placement et outbox/audit
-avec Steve selon `INTEGRATION-SECURITY.md`.
+Arrêt après F7 conformément à la mission. Prochaine étape : F9, journal chaîné
+persistant, détection d'anomalies et CSV sûr. Injecter le véritable adaptateur
+`IAuditLog`, enrichir la corrélation des intentions/résultats et la politique
+appliquée sans journaliser de secret. Coordonner l'outbox moteur et les quotas
+pré-placement avec Steve selon `INTEGRATION-SECURITY.md`. Ne pas fusionner main.
