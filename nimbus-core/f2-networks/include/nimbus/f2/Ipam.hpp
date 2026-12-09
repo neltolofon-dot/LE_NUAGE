@@ -64,6 +64,7 @@ private:
     bool hasSpace_ = false;
     std::uint32_t low_ = 0;
     std::uint32_t high_ = 0;
+    std::uint32_t hint_ = 0;  ///< first candidate for the lowest-free scan
     std::uint64_t capacity_ = 0;
     std::map<std::uint32_t, Lease> leases_;
 };

@@ -34,9 +34,24 @@
 
 ### F2 — Réseaux privés (terminé)
 
-CIDR maison (analyse, appartenance, chevauchement, découpage), IPAM sans collision,
-groupes de sécurité à états, appairage de réseaux sans chevauchement. Ajout
-`Ipam::reserve()` pour recharger une allocation déjà persistée.
+- CIDR maison (`nimbus/f2/Cidr.hpp`) : analyse stricte, forme canonique, plage utilisable,
+  appartenance, chevauchement, découpage en sous-réseaux borné à 65 536 enfants.
+- IPAM : allocation de la plus petite adresse libre, libération contrôlée par propriétaire
+  (`NotFound` uniforme sinon), baux expirables, `reserve()` pour recharger une allocation
+  persistée. Réseau, passerelle et diffusion ne sont jamais distribués ; /31 et /32 n'offrent
+  aucune adresse allouable. Curseur d'allocation pour éviter un balayage complet du pool à
+  chaque appel.
+- Groupes de sécurité : règles entrantes/sortantes validées (protocole, ports, CIDR), refus
+  par défaut, suivi de connexions à état avec expiration, fermeture explicite et délai
+  configurable ; seule une règle entrante `stateful` ouvre la réponse sortante.
+- Appairage : refus si même locataire ou CIDR chevauchants, activation uniquement après
+  consentement explicite des deux propriétaires, retrait immédiat, réactivation possible.
+- Tests : `f2.cidr` (36), `f2.ipam` (17), `f2.security_group` (17), `f2.pairing` (16),
+  couvrant cas nominaux, refus et limites (préfixes 0/31/32, explosion de sous-réseaux,
+  pool plein, adresses spéciales, ports 0/65535, expiration, non-propriétaire).
+- Isolation : toutes les opérations de réseau persistées passent par `tenant_id` (F1) ; au
+  niveau F2, un locataire étranger ne peut ni consentir à un appairage ni libérer une adresse
+  qui ne lui appartient pas.
 
 ### F3 — Ordonnanceur (terminé)
 
@@ -66,7 +81,8 @@ ctest --test-dir build-debug --output-on-failure
 ```
 
 Résultat : compilation sans avertissement, 14/14 tests (`contracts`, `core`, `f1.resources`,
-`f1.store`, `f2.*`, `f3.strategies`, `f11.chaos_generator`, `api`, `integration.smoke`).
+`f1.store`, `f2.cidr`, `f2.ipam`, `f2.pairing`, `f2.security_group`, `f3.strategies`,
+`f11.chaos_generator`, `api`, `integration.smoke`).
 
 ## Limites connues
 

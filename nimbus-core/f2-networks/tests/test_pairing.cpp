@@ -120,6 +120,41 @@ private slots:
         QVERIFY(pairing.consent(makeTenant(2)).isOk());
         QVERIFY(pairing.isActive());
     }
+
+    void consentIsIdempotent() {
+        NetworkPairing pairing(makeEndpoint(1, "10.0.0.0/24"), makeEndpoint(2, "10.1.0.0/24"));
+        QVERIFY(pairing.consent(makeTenant(1)).isOk());
+        QVERIFY(pairing.consent(makeTenant(1)).isOk());
+        QVERIFY(!pairing.isActive());
+        QCOMPARE(static_cast<int>(pairing.state()), static_cast<int>(PairingState::AwaitingConsent));
+    }
+
+    void adjacentCidrsMayBePaired() {
+        NetworkPairing pairing(makeEndpoint(1, "10.0.0.0/25"), makeEndpoint(2, "10.0.0.128/25"));
+        QVERIFY(pairing.state() == PairingState::AwaitingConsent);
+        QVERIFY(pairing.refusalReason().empty());
+        QVERIFY(pairing.consent(makeTenant(1)).isOk());
+        QVERIFY(pairing.consent(makeTenant(2)).isOk());
+        QVERIFY(pairing.isActive());
+    }
+
+    void equalCidrsAreRefused() {
+        NetworkPairing pairing(makeEndpoint(1, "10.0.0.0/24"), makeEndpoint(2, "10.0.0.0/24"));
+        QVERIFY(pairing.state() == PairingState::Refused);
+        QVERIFY(!pairing.isActive());
+    }
+
+    void withdrawKeepsTheOtherConsent() {
+        NetworkPairing pairing(makeEndpoint(1, "10.0.0.0/24"), makeEndpoint(2, "10.1.0.0/24"));
+        QVERIFY(pairing.consent(makeTenant(1)).isOk());
+        QVERIFY(pairing.consent(makeTenant(2)).isOk());
+        QVERIFY(pairing.withdraw(makeTenant(2)).isOk());
+        QVERIFY(pairing.hasConsent(makeTenant(1)));
+        QVERIFY(!pairing.hasConsent(makeTenant(2)));
+        // Re-consent alone is not enough: the other owner must still consent.
+        QVERIFY(pairing.consent(makeTenant(2)).isOk());
+        QVERIFY(pairing.isActive());
+    }
 };
 
 QTEST_GUILESS_MAIN(TestPairing)

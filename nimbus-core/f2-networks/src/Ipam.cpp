@@ -28,6 +28,7 @@ Ipam::Ipam(Cidr pool) : pool_(pool) {
     }
     if (hasSpace_) {
         capacity_ = static_cast<std::uint64_t>(high_ - low_) + 1u;
+        hint_ = low_;
     }
 }
 
@@ -41,13 +42,25 @@ contracts::Result<contracts::IpAllocation> Ipam::allocate(const contracts::Resou
         return contracts::Error{contracts::ErrorCode::QuotaExceeded,
                                 "IP pool exhausted: " + pool_.toString()};
     }
-    for (std::uint64_t candidate = low_; candidate <= high_; ++candidate) {
+    for (std::uint64_t candidate = hint_; candidate <= high_; ++candidate) {
         const std::uint32_t key = static_cast<std::uint32_t>(candidate);
         if (leases_.find(key) != leases_.end()) continue;
         Lease lease;
         lease.owner = owner;
         lease.reservedUntil = reservedUntil;
         leases_.emplace(key, lease);
+        hint_ = candidate + 1;
+        return makeAllocation(IPv4Address(key), owner, reservedUntil);
+    }
+    // Only addresses below the hint may still be free (released after use).
+    for (std::uint64_t candidate = low_; candidate < hint_; ++candidate) {
+        const std::uint32_t key = static_cast<std::uint32_t>(candidate);
+        if (leases_.find(key) != leases_.end()) continue;
+        Lease lease;
+        lease.owner = owner;
+        lease.reservedUntil = reservedUntil;
+        leases_.emplace(key, lease);
+        hint_ = candidate + 1;
         return makeAllocation(IPv4Address(key), owner, reservedUntil);
     }
     return contracts::Error{contracts::ErrorCode::QuotaExceeded,
@@ -62,6 +75,7 @@ contracts::Result<void> Ipam::release(const IPv4Address& address,
         return contracts::Error{contracts::ErrorCode::NotFound, "IP address is not allocated"};
     }
     leases_.erase(it);
+    if (address.value() < hint_) hint_ = address.value();
     return contracts::Result<void>{};
 }
 
@@ -69,6 +83,7 @@ std::size_t Ipam::releaseExpired(contracts::Tick now) {
     std::size_t released = 0;
     for (auto it = leases_.begin(); it != leases_.end();) {
         if (it->second.reservedUntil > 0 && it->second.reservedUntil <= now) {
+            if (it->first < hint_) hint_ = it->first;
             it = leases_.erase(it);
             ++released;
         } else {
@@ -94,6 +109,7 @@ contracts::Result<void> Ipam::reserve(const IPv4Address& address,
     lease.owner = owner;
     lease.reservedUntil = reservedUntil;
     leases_.emplace(address.value(), lease);
+    if (address.value() < hint_) hint_ = address.value();
     return contracts::Result<void>{};
 }
 

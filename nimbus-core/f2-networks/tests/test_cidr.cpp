@@ -211,6 +211,60 @@ private slots:
         QVERIFY(result.isOk());
         QCOMPARE(result.value().size(), std::size_t(65536));
     }
+
+    void subnetsRejectsPrefixAbove32() {
+        auto parent = parseCidr("10.0.0.0/24");
+        QVERIFY(parent.has_value());
+        const auto result = parent->subnets(33);
+        QVERIFY(!result.isOk());
+        QVERIFY(result.code() == ErrorCode::InvalidArgument);
+    }
+
+    void subnetsWithSamePrefixReturnsItself() {
+        auto parent = parseCidr("10.0.0.0/24");
+        QVERIFY(parent.has_value());
+        const auto result = parent->subnets(24);
+        QVERIFY(result.isOk());
+        QCOMPARE(result.value().size(), std::size_t(1));
+        QVERIFY(result.value().front() == *parent);
+    }
+
+    void adjacentBlocksDoNotOverlap() {
+        auto lower = parseCidr("10.0.0.0/25");
+        auto upper = parseCidr("10.0.0.128/25");
+        auto parent = parseCidr("10.0.0.0/24");
+        QVERIFY(lower && upper && parent);
+        QVERIFY(!lower->overlaps(*upper));
+        QVERIFY(!upper->overlaps(*lower));
+        QVERIFY(parent->contains(*lower));
+        QVERIFY(parent->contains(*upper));
+    }
+
+    void zeroBlockContainsEveryAddress() {
+        auto everything = parseCidr("0.0.0.0/0");
+        QVERIFY(everything.has_value());
+        auto lowest = parseAddress("0.0.0.0");
+        auto highest = parseAddress("255.255.255.255");
+        QVERIFY(lowest && highest);
+        QVERIFY(everything->contains(*lowest));
+        QVERIFY(everything->contains(*highest));
+        QVERIFY(everything->contains(*parseCidr("192.168.1.0/24")));
+    }
+
+    void containsRespectsBoundaries() {
+        auto block = parseCidr("10.0.0.0/24");
+        QVERIFY(block.has_value());
+        for (const char* inside : {"10.0.0.0", "10.0.0.255"}) {
+            auto address = parseAddress(inside);
+            QVERIFY(address.has_value());
+            QVERIFY(block->contains(*address));
+        }
+        for (const char* outside : {"9.255.255.255", "10.0.1.0"}) {
+            auto address = parseAddress(outside);
+            QVERIFY(address.has_value());
+            QVERIFY(!block->contains(*address));
+        }
+    }
 };
 
 QTEST_GUILESS_MAIN(TestCidr)

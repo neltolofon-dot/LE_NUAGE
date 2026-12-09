@@ -151,6 +151,54 @@ private slots:
         QVERIFY(group.isAllowed(false, "udp", 53, makeAddress("10.9.9.9"), 0));
         QVERIFY(!group.isAllowed(false, "udp", 54, makeAddress("10.9.9.9"), 0));
     }
+
+    void egressRuleDoesNotOpenInbound() {
+        SecurityGroup group;
+        QVERIFY(group.addRule(makeRule(false, "udp", 53, 53, "10.0.0.0/8")).isOk());
+        QVERIFY(group.isAllowed(false, "udp", 53, makeAddress("10.9.9.9"), 0));
+        QCOMPARE(group.activeConnections(0), std::size_t(0));
+        QVERIFY(!group.isAllowed(true, "udp", 53, makeAddress("10.9.9.9"), 0));
+    }
+
+    void nonStatefulRuleTracksNothing() {
+        SecurityGroup group;
+        SecurityGroupRule rule = makeRule(true, "tcp", 22, 22, "10.0.0.0/24");
+        rule.stateful = false;
+        QVERIFY(group.addRule(rule).isOk());
+        const IPv4Address remote = makeAddress("10.0.0.5");
+        QVERIFY(group.isAllowed(true, "tcp", 22, remote, 0));
+        QCOMPARE(group.activeConnections(0), std::size_t(0));
+        QVERIFY(!group.isAllowed(false, "tcp", 22, remote, 0));
+    }
+
+    void portBoundariesAreInclusive() {
+        SecurityGroup group;
+        QVERIFY(group.addRule(makeRule(true, "tcp", 0, 0, "10.0.0.0/8")).isOk());
+        QVERIFY(group.addRule(makeRule(true, "tcp", 65535, 65535, "10.0.0.0/8")).isOk());
+        QVERIFY(group.isAllowed(true, "tcp", 0, makeAddress("10.1.1.1"), 0));
+        QVERIFY(group.isAllowed(true, "tcp", 65535, makeAddress("10.1.1.1"), 0));
+        QVERIFY(!group.isAllowed(true, "tcp", 1, makeAddress("10.1.1.1"), 0));
+    }
+
+    void icmpResponseIsStateful() {
+        SecurityGroup group;
+        QVERIFY(group.addRule(makeRule(true, "icmp", 0, 0, "10.0.0.0/24")).isOk());
+        const IPv4Address remote = makeAddress("10.0.0.5");
+        QVERIFY(group.isAllowed(true, "icmp", 0, remote, 0));
+        QVERIFY(group.isAllowed(false, "icmp", 0, remote, 0));
+        group.closeConnection("icmp", 0, remote);
+        QVERIFY(!group.isAllowed(false, "icmp", 0, remote, 0));
+    }
+
+    void connectionTimeoutIsClampedToPositive() {
+        SecurityGroup group;
+        group.setConnectionTimeout(0);
+        QVERIFY(group.addRule(makeRule(true, "tcp", 22, 22, "10.0.0.0/24")).isOk());
+        const IPv4Address remote = makeAddress("10.0.0.5");
+        QVERIFY(group.isAllowed(true, "tcp", 22, remote, 0));
+        QCOMPARE(group.activeConnections(0), std::size_t(1));
+        QCOMPARE(group.activeConnections(1), std::size_t(0));
+    }
 };
 
 QTEST_GUILESS_MAIN(TestSecurityGroup)
