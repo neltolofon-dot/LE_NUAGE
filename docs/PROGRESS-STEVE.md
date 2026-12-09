@@ -4,7 +4,7 @@
 
 - **Branche** : `feat/cloud-engine`, créée depuis le socle (`main`).
 - **Responsabilités** : F1, F2, F3, F4, F11 et simulateur `hotes`.
-- **Dernière validation** : build Ninja Debug + `ctest` → **14/14 tests passent**.
+- **Dernière validation** : build Ninja Debug + `ctest` → **15/15 tests passent**.
 
 ## Ce qui est terminé
 
@@ -55,8 +55,28 @@
 
 ### F3 — Ordonnanceur (terminé)
 
-Deux stratégies interchangeables (FirstFit, WeightedScore), explication du placement et
-motifs de refus par hôte.
+- Deux stratégies polymorphes interchangeables derrière `IPlacementStrategy` :
+  `first-fit` (premier hôte éligible dans l'ordre du catalogue) et `weighted-score`
+  (0,45 CPU + 0,35 RAM + 0,20 stockage restants, égalité tranchée sur `HostId`).
+- `nimbus/f3/Constraints.*` : évaluation unique des contraintes dures (état observé,
+  zone, CPU/RAM/stockage, affinité, anti-affinité) partagée par les deux stratégies et
+  par la préemption, avec un motif de refus par hôte.
+- `nimbus/f3/Scheduler.*` : orchestration commune.
+  - Barrière de quota via `contracts::IBillingEngine::checkQuota` (interface convenue avec
+    Nel) : `HardLimit` refuse et explique, `SoftLimit` place et le signale, erreur propagée.
+  - Préemption uniquement si `PlacementRequest::allowPreemption` ; victimes de priorité
+    strictement inférieure, triées par priorité puis identifiant, évincées au minimum
+    nécessaire et jamais deux fois dans la même passe ; jamais sur un refus de
+    zone/état/affinité ; capacité inconnue = échec fermé.
+  - Réordonnancement après panne : `replan()` replace les demandes par priorité décroissante
+    (égalité sur l'identifiant) sur une capacité simulée cumulée, donc sans surréservation.
+- `nimbus/f3/PlatformMetrics.*` : taux de remplissage pondéré (mêmes poids que le score) et
+  fragmentation = capacité immobilisée par la disproportion des dimensions libres
+  (0 = hôte équilibré ou plein, 1 = une dimension épuisée). Doubles d'affichage uniquement.
+- Tests : `f3.strategies` (15) et `f3.scheduler` (19) couvrent capacité insuffisante par
+  dimension, zone, affinité/anti-affinité, hôte dégradé, déterminisme, quota dur/souple/erreur,
+  préemption autorisée ou non, priorité égale, victimes trop petites, réordonnancement par
+  priorité, reprise avec préemption et métriques.
 
 ### F11 — Pannes et chaos (terminé)
 
@@ -80,9 +100,9 @@ cmake --build build-debug -j4
 ctest --test-dir build-debug --output-on-failure
 ```
 
-Résultat : compilation sans avertissement, 14/14 tests (`contracts`, `core`, `f1.resources`,
+Résultat : compilation sans avertissement, 15/15 tests (`contracts`, `core`, `f1.resources`,
 `f1.store`, `f2.cidr`, `f2.ipam`, `f2.pairing`, `f2.security_group`, `f3.strategies`,
-`f11.chaos_generator`, `api`, `integration.smoke`).
+`f3.scheduler`, `f11.chaos_generator`, `api`, `integration.smoke`).
 
 ## Limites connues
 

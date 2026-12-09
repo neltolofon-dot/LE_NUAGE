@@ -30,6 +30,21 @@ public:
 
     /// Capacity already consumed by placed resources. Never negative.
     [[nodiscard]] virtual contracts::Capacity usedCapacity(const contracts::HostId& host) const = 0;
+
+    /// Priority recorded for a placed resource; higher means more important.
+    /// The default (0) makes every resource non-preemptible by a higher priority.
+    [[nodiscard]] virtual std::int32_t priorityOf(const contracts::ResourceId& resource) const {
+        (void)resource;
+        return 0;
+    }
+
+    /// Capacity reserved by a placed resource, used to size a preemption.
+    /// The default (zero) fails closed: no preemption is possible.
+    [[nodiscard]] virtual contracts::Capacity capacityOf(
+        const contracts::ResourceId& resource) const {
+        (void)resource;
+        return {};
+    }
 };
 
 }  // namespace nimbus::f3
