@@ -1,0 +1,8 @@
+// Generated from nimbus-core/f1-resources/schema/001_initial.sql at configure time.
+// The SQL file is the single source of truth: do not edit this generated file.
+namespace nimbus::f1::detail {
+
+extern const char* const kEngineSchemaSql;
+const char* const kEngineSchemaSql = R"SQL(@NIMBUS_F1_SCHEMA_SQL@)SQL";
+
+}  // namespace nimbus::f1::detail
