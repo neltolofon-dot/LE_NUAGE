@@ -40,7 +40,8 @@ local. En cas d'échec de validation ou de push, signaler le blocage sans préte
 
 Le SHA ci-dessus est celui du socle historique, pas une affirmation sur la tête
 actuelle de `main`. Fin F9 : `origin/main` est à `1e555e9` (PR moteur de Steve),
-récupéré sans fusion dans la branche sécurité. Vérifier les évolutions distantes
-et coordonner l'intégration avant de prétendre utiliser ce moteur.
+récupéré puis fusionné dans la branche sécurité avec validation Linux Debug/ASan
+26/26. Les quatre scènes moteur passent, mais leur raccordement à l'API/console
+reste distinct ; ne pas le présumer réalisé.
 
 Rapporter exactement les commandes de validation, résultats et contrôles non exécutés. Les six tests du socle ne valident ni F1–F12 ni S1–S10. La validation finale de cette documentation appartient à l’orchestrateur.

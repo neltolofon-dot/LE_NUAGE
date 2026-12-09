@@ -1,7 +1,7 @@
 # Exigences et critères d’acceptation
 
 Source : cahier des charges, parties 4 et 6 (pages 8–12). Chaque ligne est obligatoire.
-La matrice initiale ci-dessous conserve les critères du socle ; pour F5/F7/F9,
+La matrice initiale ci-dessous conserve les critères du socle ; pour F1–F5/F7/F9/F11,
 l'aperçu F12 et les aspects couverts de S1/S2/S3/S5/S7/S8/S9, les suivis en fin de document remplacent le
 statut initial. Aucun test IAM ne valide le moteur cloud réel ni les scènes finales.
 
@@ -92,3 +92,29 @@ codes de sortie 0, aucun avertissement détecté. L'hôte autonome a également 
 testé sur TCP : connexion 201, audit/CSV 200, moteur absent 503 ; le lanceur de
 console a été démarré sur la session graphique. TSan et soutenance complète
 non exécutés ; ne pas revendiquer S10 global.
+
+## Intégration de la PR moteur — validation Linux
+
+Le commit `1e555e98648ddb5e5669c4af78e086a9db3f0481` est intégré dans
+`feat/security-console`, en conservant les sources et tests de Steve et de Nel.
+Les statuts suivants remplacent les mentions initiales « non implémenté » :
+
+| Exigence | État vérifié dans cette branche | Preuves / limites |
+|---|---|---|
+| F1 | Implémentation moteur intégrée et testée | `f1.resources`, `f1.store` : modèle polymorphe, SQLite, isolation, idempotence ; correction des bindings entiers 64 bits pour Linux avec régression au-delà de 2^53. |
+| F2 | Implémentation moteur intégrée et testée | `f2.cidr`, `f2.ipam`, `f2.pairing`, `f2.security_group` : CIDR/IPAM, consentement, isolation et groupes à états. |
+| F3 | Implémentation moteur intégrée et testée | `f3.scheduler`, `f3.strategies` : deux stratégies, explications, priorités, préemption et quotas par interface ; budget local dans la scène 2, pas F10. |
+| F4 | Implémentation moteur intégrée et testée | `f4.reconciler`, `f4.autoscaler`, `f4.deployment` : convergence, hystérésis/refroidissement et mise à jour/rollback. |
+| F11 | Implémentation moteur intégrée et testée | `f11.chaos_generator`, `hotes.scenes` : chaos déterministe, pannes/réparation, latence et pertes comme états simulés. |
+| S3/S8 — moteur | Couverture moteur ajoutée aux preuves IAM/API | Recherches filtrées, plans CIDR invalides, allocations et contraintes testés ; parcours API vers moteur encore à relier. |
+| S10 — portée testée | ASan exécuté sur les deux développements et les quatre scènes | 26/26 tests ASan et CLI scènes 1–4 sans erreur détectée ; TSan et les sept scènes complètes restent à réaliser. |
+
+Compilation finale depuis dossiers vierges Debug et ASan, `-Werror`, aucun
+avertissement : **26/26 Debug** (43,16 s), **26/26 ASan** (87,93 s), sorties 0.
+Les quatre scènes CLI passent aussi sous ASan : **34 + 27 + 23 + 14 = 98**
+contrôles, zéro échec. Deux transcripts Debug de graine `20261209` sont
+identiques octet pour octet.
+
+Il s'agit des scènes moteur via `hotes`, pas encore de scènes pilotées par la
+console/API ni d'une facture F10. Le cahier des charges comporte **sept scènes**,
+pas dix ; S1–S10 sont les propriétés de sécurité.

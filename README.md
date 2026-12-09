@@ -2,7 +2,7 @@
 
 Plan de contrôle pédagogique d’Harmattan Cloud : ressources entièrement simulées, exécution locale et démonstration hors ligne. Aucun hyperviseur, conteneur réel ou service tiers n’est appelé.
 
-> **IAM, API TCP et audit réel.** Le socle est publié sur `main` (SHA `1ba85bd5fcbe07d498904d215e57f595ca220b38`). Sur `feat/security-console`, F5/F7/F9 disposent d'implémentations et de tests réels. Une première console permet la connexion et la consultation de l'audit ; ce n'est pas F12 complet. Consulter [IAM](docs/IAM.md), [audit](docs/AUDIT.md), [protocole](docs/PROTOCOL.md) et [progression](docs/PROGRESS-NEL.md) pour les preuves et limites. Le moteur réel de Steve reste à intégrer ; aucun faux moteur n'est injecté dans l'hôte autonome.
+> **Moteur, IAM, API TCP et audit réel.** La PR moteur de Steve est intégrée à `feat/security-console` avec F5/F7/F9 : **26/26 tests Debug et ASan**, et quatre scènes moteur validées. Une première console permet la connexion et la consultation de l'audit ; ce n'est pas F12 complet. Consulter [intégration](docs/INTEGRATION-ENGINE.md), [IAM](docs/IAM.md), [audit](docs/AUDIT.md) et [progression](docs/PROGRESS-NEL.md) pour les preuves et limites. Le moteur compilé n'est pas encore relié à l'hôte API ; aucun faux moteur n'y est injecté.
 
 ## Dépendances
 
@@ -45,7 +45,13 @@ Lancement des composants, depuis la racine :
 ./build-debug/nimbus-console/nimbus-console
 ```
 
-`hotes` et `chacal` sont encore des placeholders dans cette branche. La console
+`hotes` exécute les quatre scènes du moteur :
+
+```sh
+./build-debug/hotes/hotes --scene all --seed 20261209
+```
+
+`chacal` reste un placeholder dans cette branche. La console
 est un aperçu connecté à l'API, pas encore l'arbre/topologie/éditeur de F12.
 Elle nécessite une session graphique.
 
@@ -111,13 +117,17 @@ Après F9 et l'aperçu console : **13/13 Debug** en `-Werror` et **13/13 ASan**
 avec détection des fuites, sorties 0. Le test de console est exécuté hors écran ;
 le lancement interactif utilise la session graphique.
 
+Après intégration du moteur : **26/26 Debug et 26/26 ASan**, plus les quatre
+scènes `hotes` (98 contrôles) en Debug et ASan ; sorties 0, zéro avertissement.
+
 ## Collaboration et documentation
 
 Le socle historique est `1ba85bd5fcbe07d498904d215e57f595ca220b38`.
 Lors de la dernière vérification, `main` distant avait avancé à `1e555e9`
-(fusion de la PR moteur de Steve). Cette évolution a été récupérée pour
-inspection, **sans fusion dans `feat/security-console`** ; le moteur n'est donc
-pas encore relié à cet hôte API. Les contrats distants n'ont pas changé.
+(fusion de la PR moteur de Steve). Cette évolution est maintenant fusionnée
+dans `feat/security-console` et validée sous Linux, sans supprimer les modules
+sécurité ni ceux de Steve. Le raccordement métier à `ICloudEngine` reste
+distinct de cette fusion de sources ; les contrats n'ont pas changé.
 `feat/cloud-engine` reste réservée à Steve. Pas de force-push ni de `reset --hard`.
 
 Lire [AGENTS.md](AGENTS.md), puis [exigences](docs/REQUIREMENTS.md), [architecture](docs/ARCHITECTURE.md), [contrats](docs/CONTRACTS.md), [bases](docs/DATABASE.md), [protocole](docs/PROTOCOL.md), [feuille de route](docs/ROADMAP.md), [contributions](docs/CONTRIBUTIONS.md) et [démonstration](docs/DEMONSTRATION.md). La source pédagogique et sa restriction de redistribution sont décrites dans [docs/SOURCE](docs/SOURCE/README.md).

@@ -13,6 +13,63 @@
   compilations et tests avec codes de sortie 0, aucun avertissement détecté.
 - **Responsabilités** : F5, F6, F7, F8, F9, F10, F12, Chacal, architecture, documentation, intégration.
 
+## Intégration moteur validée
+
+Point sauvegardé et publié avant merge : `8fb95f5`.
+`git merge --no-ff origin/main` a intégré
+`1e555e98648ddb5e5669c4af78e086a9db3f0481` sans conflit textuel.
+`nimbus-core/CMakeLists.txt` conserve les cinq modules de Steve et IAM/audit/tests.
+Aucune suppression de module ou test ; contrats inchangés.
+
+Première compilation vierge : configuration 0, compilation 2. Défaut identifié :
+18 conversions implicites `int64_t`/`Tick` vers `QVariant` ambiguës sous Linux
+dans `ResourceStore.cpp`. Correction mécanique explicite en `qlonglong`, plus
+trois bindings d'horloge simplifiés, sans changement de logique métier.
+Régression ajoutée dans `f1.store` : capacités et timestamps/historique impairs
+au-delà de 2^53, persistés exactement. F1 ciblé : 2/2, sortie 0.
+Logs initiaux conservés : `/tmp/opencode/merge-debug-{config,build}.log`,
+`/tmp/opencode/f1-focused-{build,ctest}.log`.
+
+### Validation finale après réconciliation
+
+```sh
+cmake -S . -B build-integration-debug -DCMAKE_BUILD_TYPE=Debug -DNIMBUS_WERROR=ON
+cmake --build build-integration-debug -j4
+QT_QPA_PLATFORM=offscreen ctest --test-dir build-integration-debug --output-on-failure
+cmake --preset asan -B build-integration-asan -DNIMBUS_WERROR=ON
+cmake --build build-integration-asan -j4
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 QT_QPA_PLATFORM=offscreen ctest --test-dir build-integration-asan --output-on-failure
+./build-integration-debug/hotes/hotes --scene all --seed 20261209
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 ./build-integration-asan/hotes/hotes --scene all --seed 20261209
+```
+
+Les deux dossiers étaient vierges à la configuration finale.
+Configurations et compilations : sorties 0, aucun avertissement.
+**26/26 Debug** (43,16 s), **26/26 ASan** (87,93 s), sorties 0.
+Les quatre scènes passent en CLI Debug et ASan : **34/34, 27/27, 23/23,
+14/14 contrôles**, zéro échec, sorties 0. Deux transcripts Debug de même
+graine sont identiques (`cmp -s`, sortie 0).
+
+Logs `/tmp/opencode/integration-debug-{config,build,ctest}.log`,
+`/tmp/opencode/integration-asan-{config,build,ctest,scenes}.log`,
+`/tmp/opencode/integration-scenes-{all,replay}.log`.
+La commande ASan a dépassé le délai initial du terminal puis s'est achevée
+en arrière-plan ; son résultat réel est bien 0 et 26/26, pas un succès supposé.
+
+### Périmètre et limites après fusion
+
+Les sources et tests F1–F4/F11 et `hotes` sont désormais présents et compilés
+avec F5/F7/F9 et l'aperçu. Les seuls changements dans les fichiers métier de
+Steve sont la portabilité QtSql ci-dessus et sa régression.
+Toutes les sources sécurité/API/console et les contrats sont identiques au
+point sauvegardé avant merge.
+
+Les scènes 1–4 passent par les vrais composants moteur, pas par un double ;
+elles ne passent pas encore par IAM/API/console. `ICloudEngine` reste à relier
+à `ResourceStore`/contrôleurs/snapshots. Le quota local de la scène 2 n'est pas
+la facturation F10. TSan, Windows intégré et les sept scènes finales restent
+à vérifier. Voir `INTEGRATION-ENGINE.md`.
+
 ## F9 livré et premier aperçu graphique
 
 ### Commits publiés et vérifiés
@@ -231,8 +288,9 @@ politiques refusée par défaut.
 
 - Le push du socle a réussi ; l'authentification GitHub CLI était disponible
   lors de la publication.
-- F5/F7/F9 existent. `hotes` et `chacal` restent des placeholders dans cette
-  branche ; l'aperçu console ne termine pas F12. Le moteur de Steve n'est pas intégré.
+- F1–F5/F7/F9/F11 existent. `hotes` exécute les scènes 1–4 réelles ;
+  `chacal` reste un placeholder et l'aperçu console ne termine pas F12.
+  Le moteur est intégré aux sources, pas encore relié à l'hôte API.
 - L'hôte API autonome injecte le journal F9 réel et permet la connexion/lecture
   d'audit ; les routes de ressources restent indisponibles sans moteur.
 - Sessions initiales hors réseau : provisionnement de confiance seulement ;
