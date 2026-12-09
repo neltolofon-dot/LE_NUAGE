@@ -7,6 +7,7 @@ add_library(nimbus-core STATIC
     src/iam/PolicyJson.cpp
     src/iam/PolicyEngine.cpp
     src/iam/IamService.cpp
+    src/audit/AuditLog.cpp
 )
 
 target_include_directories(nimbus-core PUBLIC
@@ -20,7 +21,7 @@ if(NIMBUS_BUILD_TESTS)
     target_link_libraries(test-core PRIVATE nimbus-core Qt6::Test)
     add_test(NAME core.unit COMMAND test-core)
 
-    foreach(test_name IN ITEMS iam_policy iam_persistence iam_sessions)
+    foreach(test_name IN ITEMS iam_policy iam_persistence iam_sessions audit)
         set(target test-core-${test_name})
         add_executable(${target} tests/test_${test_name}.cpp)
         target_link_libraries(${target} PRIVATE nimbus-core Qt6::Test Qt6::Sql)
