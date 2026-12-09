@@ -337,10 +337,23 @@ politiques refusée par défaut.
 - Client synchrone à utiliser hors fil GUI. Transport loopback signé, sans TLS.
 - Route de changement d'état désiré non exposée (400). TSan et Windows non testés.
 
+## État livré le 09/12/2026 (branche `feat/security-console`)
+
+F5, F7, F8, F9, F10, F6 et le moteur intégré sont livrés et testés. Chacal est
+opérationnel avec ses scénarios locaux signés. La console affiche le journal,
+les anomalies, un modèle de ressources filtrable et une topologie dessinée via
+l'API ; F12 complet n'est pas encore livré.
+
+Validation commune finale : **30/30 Debug** (45,07 s) et **30/30 ASan** (90,47 s),
+codes de sortie 0, compilation `-Werror` sans avertissement. Logs
+`/tmp/opencode/f12-full-{build,ctest}.log` et `/tmp/opencode/f12-asan-{config,build,ctest}.log`.
+Dernier commit publié : `8e9030223aca3414971ce163f444b221e91cae19` ; SHA distant
+vérifié. `main` reste à `1e555e98648ddb5e5669c4af78e086a9db3f0481`.
+Test Chacal réel documenté dans `docs/CHACAL.md`.
+
 ## Prochaine action précise
 
-Prochaine étape : F8, coffre versionné par locataire avec AES-256-GCM et
-enveloppe de clés, rotation, contrôles IAM et lectures journalisées sans valeur.
-Ne jamais persister clé maître/secret dans le code, les journaux ou les profils
-graphiques. Conserver la coordination outbox/quota avec Steve.
-F12 complet et sept scènes restent à réaliser ; ne pas fusionner main.
+Compléter F12 : éditeur de politiques avec validation et simulateur, tableau de
+bord complet et dialogues dédiés. Puis intégrer le moteur de Steve à `ICloudEngine`
+côté API/console pour exécuter les sept scènes demandées par le PDF. Ne pas
+fusionner cette branche vers `main` sans coordination.
