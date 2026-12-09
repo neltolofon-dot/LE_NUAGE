@@ -1,4 +1,5 @@
 #include "nimbus/api/Server.hpp"
+#include "nimbus/core/audit/AuditLog.hpp"
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
@@ -6,6 +7,7 @@
 #include <QFileInfo>
 #include <QTextStream>
 #include <QTimer>
+#include <unistd.h>
 
 // Standalone host deliberately has neither a fake cloud engine nor a fake audit.
 // Embed Server with real ICloudEngine/IAuditLog adapters to enable business effects.
@@ -14,15 +16,17 @@ int main(int argc,char** argv) {
     QTextStream err(stderr);
     const QString state=qEnvironmentVariable("NIMBUS_STATE_DIR");
     const QString config=qEnvironmentVariable("NIMBUS_KEY_FILE");
-    if(state.isEmpty() || config.isEmpty()) {
+    const QString auditConfig=qEnvironmentVariable("NIMBUS_AUDIT_KEY_FILE");
+    if(state.isEmpty() || config.isEmpty() || auditConfig.isEmpty()) {
         err<<"Required: NIMBUS_STATE_DIR (private existing directory), NIMBUS_KEY_FILE (0600 JSON: keyId, actor, secretHex). "
-              "Provision a 32-byte CSPRNG signing key externally. No production engine/audit adapter is bundled; mutations fail closed.\n";
+              "Also required: NIMBUS_AUDIT_KEY_FILE (0600, independent externally provisioned 32-byte raw or 64 hex key).\n";
         return 2;
     }
     const QFileInfo dir(state), info(config);
     const auto forbidden=QFile::ReadGroup|QFile::WriteGroup|QFile::ExeGroup|
                          QFile::ReadOther|QFile::WriteOther|QFile::ExeOther;
-    if(!dir.isDir() || dir.isSymLink() || (dir.permissions()&forbidden) ||
+    if(dir.ownerId()!=getuid() || info.ownerId()!=getuid() ||
+       !dir.isDir() || dir.isSymLink() || (dir.permissions()&forbidden) ||
        !info.isFile() || info.isSymLink() || (info.permissions()&forbidden) ||
        !(info.permissions()&QFile::ReadOwner) || !(info.permissions()&QFile::WriteOwner)) {
         err<<"State directory and credential file require private owner-only permissions.\n"; return 2;
@@ -41,6 +45,30 @@ int main(int argc,char** argv) {
     if(obj.size()!=3 || key.isEmpty() || key.size()>128 || secret.size()!=32 || secret.toHex()!=secretHex) {
         err<<"Invalid credential configuration.\n"; return 2;
     }
+    const QFileInfo auditInfo(auditConfig);
+    if(!auditInfo.isFile() || auditInfo.isSymLink() ||
+       auditInfo.ownerId()!=info.ownerId() || (auditInfo.permissions()&forbidden) ||
+       !(auditInfo.permissions()&QFile::ReadOwner) ||
+       !(auditInfo.permissions()&QFile::WriteOwner) ||
+       (auditInfo.permissions()&QFile::ExeOwner)) {
+        err<<"Audit key requires an independent private 0600 regular file.\n"; return 2;
+    }
+    QFile auditFile(auditConfig);
+    if(!auditFile.open(QIODevice::ReadOnly) || auditFile.size()>64) {
+        err<<"Audit key unavailable.\n"; return 2;
+    }
+    auto auditKey=auditFile.readAll();
+    if(auditKey.size()==64) {
+        const auto decoded=QByteArray::fromHex(auditKey);
+        if(decoded.size()!=32 || decoded.toHex()!=auditKey.toLower()) {
+            err<<"Invalid audit key.\n"; return 2;
+        }
+        auditKey=decoded;
+    }
+    if(auditKey.size()!=32 || auditKey==secret ||
+       auditInfo.canonicalFilePath()==info.canonicalFilePath()) {
+        err<<"Invalid or reused audit key.\n"; return 2;
+    }
     nimbus::contracts::ManualSimClock clock(QDateTime::currentMSecsSinceEpoch());
     try {
         nimbus::core::iam::IamService iam(QDir(state).filePath("iam.sqlite"),clock);
@@ -51,6 +79,22 @@ int main(int argc,char** argv) {
             if(!tenant) { err<<"Local bootstrap refused.\n"; return 2; }
             const auto user=iam.bootstrapUser(tenant.value(),"operator","externally-provisioned");
             if(!user) { err<<"Local bootstrap refused.\n"; return 2; }
+            // Explicit local provisioning only: the preview operator may read
+            // its tenant's audit, not create cloud resources or grant policies.
+            using Json=nimbus::api::Json;
+            const auto userText=QByteArray::fromStdString(user.value().toString());
+            const auto tenantText=QByteArray::fromStdString(tenant.value().toString());
+            const Json policy=Json::Object{
+                {"version","2026-10-01"},{"name","local-audit-reader"},
+                {"attachedUsers",Json::Array{userText}},{"attachedRoles",Json::Array{}},
+                {"statements",Json::Array{Json::Object{
+                    {"sid","tenant-audit-only"},{"effect","Allow"},
+                    {"actions",Json::Array{"nimbus:audit:read"}},
+                    {"resources",Json::Array{QByteArray("nimbus:tenant/")+tenantText+"/*"}},
+                    {"conditions",Json::Array{}}}}}};
+            if(!iam.bootstrapPolicy(tenant.value(),nimbus::api::canonical(policy))) {
+                err<<"Local audit permission provisioning refused.\n"; return 2;
+            }
             err<<"Public actor ID (place in credential file, unset NIMBUS_BOOTSTRAP): "
                <<QString::fromStdString(user.value().toString())<<"\n";
             return 0;
@@ -63,13 +107,18 @@ int main(int argc,char** argv) {
             if(now>=clock.now()) clock.set(now); // no simulated rewind introduced by wall correction
         });
         timer.start(10);
-        nimbus::api::Server server(iam,clock,nullptr,nullptr,QDir(state).filePath("api.sqlite"),
+        nimbus::core::audit::AuditLog audit(QDir(state).filePath("audit.sqlite"),auditKey,clock);
+        const auto verified=audit.verifyChain();
+        if(!audit.ready() || !verified || verified.value()!=0) {
+            err<<"Audit journal verification failed.\n"; return 2;
+        }
+        nimbus::api::Server server(iam,clock,nullptr,&audit,QDir(state).filePath("api.sqlite"),
                                   {{key,{actor,secret}}});
         bool ok=false;
         const auto configuredPort=qEnvironmentVariable("NIMBUS_PORT","4545").toUShort(&ok);
         if(!ok || !server.listen(configuredPort)) { err<<"API startup refused.\n"; return 2; }
         err<<"Loopback API listening on "<<server.port()
-           <<"; real backend/audit not configured, mutations including login return unavailable.\n";
+           <<"; real audit enabled, cloud engine unavailable.\n";
         err.flush();
         return app.exec();
     } catch(...) { err<<"API initialization unavailable.\n"; return 2; }

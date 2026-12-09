@@ -1,4 +1,5 @@
 #include "nimbus/api/Server.hpp"
+#include "nimbus/core/audit/AuditLog.hpp"
 #include <QTcpSocket>
 #include <QTimer>
 #include <QSqlQuery>
@@ -60,6 +61,35 @@ Json resourceBody(const ResourceSnapshot& s) {
     return Json::Object{{"id",bytes(s.id.toString())},{"name",bytes(s.name)},
                         {"kind",toString(s.kind)},{"desired",int(s.desired)},{"observed",int(s.observed)}};
 }
+Json auditBody(const AuditEvent& e) {
+    return Json::Object{{"at",e.at},{"tenant",e.tenant?bytes(e.tenant->toString()):QByteArray()},
+        {"actor",e.actor?bytes(e.actor->toString()):QByteArray()},
+        {"method",bytes(e.method)},{"path",bytes(e.path)},{"host",bytes(e.origin.host)},
+        {"port",int(e.origin.port)},{"result",int(e.result)},{"policyId",bytes(e.policyId)},
+        {"requestHash",bytes(e.requestHash)}};
+}
+bool readEvent(const QByteArray& payload,AuditEvent& e) {
+    Json j;
+    if(!parse(payload,j) || !j.object()) return false;
+    const auto& o=*j.object();
+    if(o.size()!=10 || !keys(o,{"at","tenant","actor","method","path","host","port",
+                               "result","policyId","requestHash"})) return false;
+    for(const char* field:{"tenant","actor","method","path","host","policyId","requestHash"})
+        if(!o.at(field).string()) return false;
+    for(const char* field:{"at","port","result"})
+        if(!o.at(field).integer()) return false;
+    e.at=number(o,"at",-1);
+    const auto tenant=TenantId::fromString(text(o,"tenant").toStdString());
+    const auto actor=UserId::fromString(text(o,"actor").toStdString());
+    if(!tenant.isValid() || !actor.isValid() || e.at<0 || number(o,"port",-1)<0 ||
+       number(o,"port")>65535 || number(o,"result",-1)<0 || number(o,"result")>16 ||
+       text(o,"requestHash").size()!=64) return false;
+    e.tenant=tenant; e.actor=actor;
+    e.method=text(o,"method").toStdString(); e.path=text(o,"path").toStdString();
+    e.origin={text(o,"host").toStdString(),std::uint16_t(number(o,"port"))};
+    e.result=ErrorCode(number(o,"result")); e.policyId=text(o,"policyId").toStdString();
+    e.requestHash=text(o,"requestHash").toStdString(); return true;
+}
 std::uint32_t length(const QByteArray& b) {
     std::uint32_t n=0;
     for(int i=0;i<4;++i) n=(n<<8)|static_cast<unsigned char>(b[i]);
@@ -93,6 +123,15 @@ struct Server::Impl {
     Bucket originConnections{64,0};
     std::map<QByteArray,Bucket> tenants;
     Tick watermark=0;
+    QByteArray callId;
+    std::string policy;
+    Origin origin{"127.0.0.1",0};
+    void beginCall() {
+        const auto nonce=randomNonce();
+        callId=nonce.isEmpty()?QByteArray():QCryptographicHash::hash(
+            canonical(Json::Object{{"publicCallId",nonce}}),QCryptographicHash::Sha256).toHex();
+        policy.clear();
+    }
     Impl(Server& o,core::iam::IamService& i,ISimClock& c,ICloudEngine* e,IAuditLog* a,
          const QString& path,std::map<QByteArray,Credential> cred,Limits lim)
         :owner(o),iam(i),clock(c),engine(e),audit(a),credentials(std::move(cred)),limits(lim),
@@ -115,10 +154,16 @@ struct Server::Impl {
             "PRAGMA journal_mode=WAL","PRAGMA synchronous=FULL","PRAGMA busy_timeout=1000",
             "CREATE TABLE IF NOT EXISTS api_meta(id INTEGER PRIMARY KEY CHECK(id=1),watermark INTEGER NOT NULL)",
             "CREATE TABLE IF NOT EXISTS api_nonces(principal TEXT NOT NULL,nonce TEXT NOT NULL,until_tick INTEGER NOT NULL,PRIMARY KEY(principal,nonce))",
-            "CREATE INDEX IF NOT EXISTS api_nonces_expiry ON api_nonces(until_tick)",
+             "CREATE INDEX IF NOT EXISTS api_nonces_expiry ON api_nonces(until_tick)",
+             "CREATE TABLE IF NOT EXISTS api_audit_delivery(tenant TEXT NOT NULL,key TEXT NOT NULL,payload BLOB NOT NULL,PRIMARY KEY(tenant,key))",
+             "CREATE TABLE IF NOT EXISTS api_audit_meta(id INTEGER PRIMARY KEY CHECK(id=1),version INTEGER NOT NULL)",
+             "INSERT OR IGNORE INTO api_audit_meta VALUES(1,1)",
             "CREATE TABLE IF NOT EXISTS api_commands(tenant TEXT NOT NULL,key TEXT NOT NULL,fingerprint BLOB NOT NULL,state INTEGER NOT NULL,response BLOB,PRIMARY KEY(tenant,key))"})
             if(!exec(sql)) return;
         QSqlQuery q(db);
+        if(!q.exec("SELECT version FROM api_audit_meta WHERE id=1") ||
+           !q.next() || q.value(0).toInt()!=1) return;
+        if(!q.exec("SELECT tenant,key,payload FROM api_audit_delivery LIMIT 0")) return;
         if(!q.exec("SELECT watermark FROM api_meta WHERE id=1")) return;
         watermark=clock.now();
         if(q.next()) watermark=q.value(0).toLongLong();
@@ -148,21 +193,34 @@ struct Server::Impl {
         if(!q.exec("SELECT count(*) FROM "+table) || !q.next()) return -1;
         return q.value(0).toLongLong();
     }
-    bool record(const QByteArray& method,const QByteArray& path,ErrorCode code,
-                const AuthContext* ctx=nullptr) {
-        if(!audit) return false;
+    AuditEvent eventFor(const QByteArray& method,const QByteArray& path,ErrorCode code,
+                       const AuthContext* ctx=nullptr) {
         AuditEvent event; event.at=clock.now(); event.method=method.toStdString();
         // Path is a fixed route label, never untrusted ID/token material.
-        event.path=path.toStdString(); event.result=code; event.origin={"127.0.0.1",0};
+        event.path=path.toStdString(); event.result=code; event.origin=origin;
         if(ctx) { event.tenant=ctx->tenant; event.actor=ctx->actor; }
         // Hash only sanitized route/method, not credentials, params or their hashes.
-        event.requestHash=QCryptographicHash::hash(method+'\n'+path,QCryptographicHash::Sha256).toHex().toStdString();
+        event.requestHash=callId.toStdString();
+        event.policyId=policy;
+        return event;
+    }
+    bool deliver(const AuditEvent& event) {
+        if(!audit || event.requestHash.size()!=64) return false;
         try { return bool(audit->append(event)); } catch(...) { return false; }
+    }
+    bool record(const QByteArray& method,const QByteArray& path,ErrorCode code,
+                const AuthContext* ctx=nullptr) {
+        return deliver(eventFor(method,path,code,ctx));
+    }
+    Json reply(ErrorCode code,Json body={},int success=200) {
+        auto out=response(code,std::move(body),success);
+        std::get<Json::Object>(out.value)["requestId"]=callId;
+        return out;
     }
     Json finish(ErrorCode code,const QByteArray& method,const QByteArray& route,
                 const AuthContext* ctx=nullptr,Json body={},int success=200) {
-        if(!record(method,route,code,ctx)) return response(ErrorCode::Unavailable);
-        return response(code,std::move(body),success);
+        if(!record(method,route,code,ctx)) return reply(ErrorCode::Unavailable);
+        return reply(code,std::move(body),success);
     }
     ErrorCode replay(const QByteArray& principal,const QByteArray& nonce,Tick ts,Tick now) {
         // Reject negative/near-overflow ticks, plus any rewind, durably across restarts.
@@ -192,6 +250,7 @@ struct Server::Impl {
         watermark=now; return ErrorCode::Ok;
     }
     Json handle(const QByteArray& input) {
+        beginCall();
         const Tick now=clock.now();
         if(now<watermark) return finish(ErrorCode::Unauthenticated,"INVALID","/invalid");
         if(!consume(global,now,limits.globalBurst,limits.globalRefill))
@@ -215,6 +274,7 @@ struct Server::Impl {
         for(char c:method) if(c<'A'||c>'Z') return finish(ErrorCode::InvalidArgument,"INVALID","/invalid");
         for(char c:nonce) if(c<33||c>126) return finish(ErrorCode::InvalidArgument,"INVALID","/invalid");
         const QByteArray route=path=="/sessions"?"/sessions":path=="/roles/assume"?"/roles/assume":
+                path=="/audit"?"/audit":path=="/audit.csv"?"/audit.csv":path=="/audit/anomalies"?"/audit/anomalies":
                 path=="/sessions/revoke"||path.startsWith("/sessions/")?"/sessions/revoke":
                 path=="/resources"?"/resources":path.startsWith("/resources/")?"/resources/:id":"/unknown";
         const auto credential=credentials.find(key);
@@ -242,15 +302,92 @@ struct Server::Impl {
                 return finish(ErrorCode::InvalidArgument,method,route,&account);
             const auto duration=number(p,"durationMs",3600000);
             if(duration<1 || duration>3600000) return finish(ErrorCode::InvalidArgument,method,route,&account);
-            if(!record(method,route,ErrorCode::Ok,&account)) return response(ErrorCode::Unavailable);
+            if(!record(method,route,ErrorCode::Ok,&account)) return reply(ErrorCode::Unavailable);
             const auto s=SessionIssuer::issue(iam,credential->second.actor,duration);
-            return s?finish(ErrorCode::Ok,method,route,&account,sessionBody(s.value()),201):
-                     finish(s.code(),method,route,&account);
+            if(!s) return finish(s.code(),method,route,&account);
+            if(!record(method,route,ErrorCode::Ok,&account)) {
+                const auto minted=iam.contextForToken(s.value().token,origin);
+                if(minted) (void)iam.revokeSession(minted.value(),s.value().id);
+                return reply(ErrorCode::Unavailable);
+            }
+            return reply(ErrorCode::Ok,sessionBody(s.value()),201);
         }
-        const auto context=iam.contextForToken(text(p,"sessionToken").toStdString(),{"127.0.0.1",0});
+        const auto context=iam.contextForToken(text(p,"sessionToken").toStdString(),origin);
         if(!context || context.value().actor!=credential->second.actor)
             return finish(ErrorCode::Unauthenticated,method,route,&account);
         const auto& ctx=context.value();
+        if(method=="GET" && (path=="/audit" || path=="/audit.csv" || path=="/audit/anomalies")) {
+            if(!keys(p,{"sessionToken","from","to","limit"}))
+                return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            for(const char* name:{"from","to","limit"})
+                if(p.count(name) && !p.at(name).integer())
+                    return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            AuditQuery query; query.tenant=ctx.tenant;
+            query.from=number(p,"from",0);
+            query.to=number(p,"to",std::numeric_limits<Tick>::max());
+            const auto limit=number(p,"limit",200);
+            if(query.from<0 || query.to<query.from || limit<1 || limit>200)
+                return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            query.limit=std::size_t(limit);
+            const auto decision=iam.can(ctx,"nimbus:audit:read",ResourceId(ctx.tenant.raw()),"Audit",{});
+            policy=decision.policyId;
+            if(!decision.allowed) return finish(ErrorCode::Forbidden,method,route,&ctx);
+            if(!audit) return finish(ErrorCode::Unavailable,method,route,&ctx);
+            Json body;
+            if(path=="/audit.csv") {
+                const auto rows=audit->query(query);
+                if(!rows) return finish(rows.code(),method,route,&ctx);
+                QByteArray csv="at,tenant,actor,method,path,host,port,result,policyId,requestHash\r\n";
+                auto cell=[](QByteArray value) {
+                    // Treat every exported cell as text: safe even with Unicode
+                    // whitespace/BOM or control characters before a formula.
+                    value.prepend('\'');
+                    value.replace("\"","\"\"");
+                    return '"'+value+'"';
+                };
+                std::size_t count=0;
+                for(const auto& row:rows.value()) {
+                    if(count>=query.limit) break;
+                    if(!row.tenant || *row.tenant!=ctx.tenant) continue;
+                    ++count;
+                    const QList<QByteArray> fields{QByteArray::number(row.at),bytes(row.tenant->toString()),
+                        row.actor?bytes(row.actor->toString()):QByteArray(),bytes(row.method),bytes(row.path),
+                        bytes(row.origin.host),QByteArray::number(row.origin.port),QByteArray::number(int(row.result)),
+                        bytes(row.policyId),bytes(row.requestHash)};
+                    bool first=true;
+                    for(const auto& field:fields) {
+                        if(!first) csv+=',';
+                        first=false; csv+=cell(field);
+                    }
+                    csv+="\r\n";
+                    if(csv.size()>256*1024) return finish(ErrorCode::Unavailable,method,route,&ctx);
+                }
+                body=Json::Object{{"csv",csv}};
+            } else if(path=="/audit") {
+                const auto rows=audit->query(query);
+                if(!rows) return finish(rows.code(),method,route,&ctx);
+                Json::Array a;
+                for(const auto& row:rows.value()) {
+                    if(a.size()>=query.limit) break;
+                    if(row.tenant && *row.tenant==ctx.tenant) a.push_back(auditBody(row));
+                }
+                body=std::move(a);
+            } else {
+                const auto rows=audit->anomalies(ctx.tenant);
+                if(!rows) return finish(rows.code(),method,route,&ctx);
+                Json::Array a;
+                for(const auto& row:rows.value()) {
+                    if(a.size()>=query.limit) break;
+                    if(row.tenant && *row.tenant==ctx.tenant && row.at>=query.from && row.at<=query.to)
+                        a.push_back(Json::Object{{"kind",int(row.kind)},{"at",row.at},
+                            {"host",bytes(row.origin.host)},{"detail",bytes(row.detail)},{"confidence",row.confidence}});
+                }
+                body=std::move(a);
+            }
+            if(canonical(body).size()>512*1024)
+                return finish(ErrorCode::Unavailable,method,route,&ctx);
+            return finish(ErrorCode::Ok,method,route,&ctx,std::move(body));
+        }
         if(method=="POST" && path=="/roles/assume") {
             if(!keys(p,{"sessionToken","roleId","durationMs"})) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
             if(p.count("durationMs") && !p.at("durationMs").integer())
@@ -258,15 +395,27 @@ struct Server::Impl {
             const auto id=RoleId::fromString(text(p,"roleId").toStdString());
             const auto duration=number(p,"durationMs",60000);
             if(!id.isValid() || duration<1 || duration>3600000) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
-            if(!record(method,route,ErrorCode::Ok,&ctx)) return response(ErrorCode::Unavailable);
+            const auto role=iam.store().roleById(id);
+            if(role && role.value().tenant==ctx.tenant)
+                policy=iam.can(ctx,"nimbus:iam:role:assume",ResourceId(id.raw()),"role",{}).policyId;
+            if(!record(method,route,ErrorCode::Ok,&ctx)) return reply(ErrorCode::Unavailable);
             const auto s=iam.assumeRole(ctx,id,duration);
-            return s?finish(ErrorCode::Ok,method,route,&ctx,sessionBody(s.value()),201):finish(s.code(),method,route,&ctx);
+            if(!s) return finish(s.code(),method,route,&ctx);
+            if(!record(method,route,ErrorCode::Ok,&ctx)) {
+                const auto minted=iam.contextForToken(s.value().token,origin);
+                if(minted) (void)iam.revokeSession(minted.value(),s.value().id);
+                return reply(ErrorCode::Unavailable);
+            }
+            return reply(ErrorCode::Ok,sessionBody(s.value()),201);
         }
         if((method=="POST" && path=="/sessions/revoke") || (method=="DELETE" && path.startsWith("/sessions/"))) {
             if(!keys(p,{"sessionToken","sessionId"})) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
             const auto id=SessionId::fromString((method=="DELETE"?path.mid(10):text(p,"sessionId")).toStdString());
             if(!id.isValid()) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
-            if(!record(method,route,ErrorCode::Ok,&ctx)) return response(ErrorCode::Unavailable);
+            const auto target=iam.store().sessionById(id);
+            if(id!=ctx.session && target && target.value().tenant==ctx.tenant)
+                policy=iam.can(ctx,"nimbus:iam:session:revoke",ResourceId(id.raw()),"session",{}).policyId;
+            if(!record(method,route,ErrorCode::Ok,&ctx)) return reply(ErrorCode::Unavailable);
             const auto r=iam.revokeSession(ctx,id);
             return finish(r.code(),method,route,&ctx);
         }
@@ -279,8 +428,13 @@ struct Server::Impl {
             Json::Array a;
             for(const auto& item:r.value()) {
                 if(a.size()>=200) break;
-                if(item.tenant==ctx.tenant && iam.can(ctx,"nimbus:resource:read",item.id,toString(item.kind),item.tags).allowed)
-                    a.push_back(resourceBody(item));
+                if(item.tenant==ctx.tenant) {
+                    const auto decision=iam.can(ctx,"nimbus:resource:read",item.id,toString(item.kind),item.tags);
+                    policy=decision.policyId;
+                    if(!record(method,"/resources/:id",decision.allowed?ErrorCode::Ok:ErrorCode::Forbidden,&ctx))
+                        return reply(ErrorCode::Unavailable);
+                    if(decision.allowed) a.push_back(resourceBody(item));
+                }
             }
             return finish(ErrorCode::Ok,method,route,&ctx,Json(a));
         }
@@ -293,7 +447,9 @@ struct Server::Impl {
             const auto r=engine->getResource(ctx,id);
             if(!r) return finish(r.code()==ErrorCode::NotFound?ErrorCode::NotFound:ErrorCode::Unavailable,method,route,&ctx);
             if(r.value().tenant!=ctx.tenant) return finish(ErrorCode::NotFound,method,route,&ctx);
-            if(!iam.can(ctx,"nimbus:resource:read",id,toString(r.value().kind),r.value().tags).allowed)
+            const auto decision=iam.can(ctx,"nimbus:resource:read",id,toString(r.value().kind),r.value().tags);
+            policy=decision.policyId;
+            if(!decision.allowed)
                 return finish(ErrorCode::Forbidden,method,route,&ctx);
             return finish(ErrorCode::Ok,method,route,&ctx,resourceBody(r.value()));
         }
@@ -322,7 +478,9 @@ struct Server::Impl {
            spec.requested.cpuMilli>1000000000 || spec.requested.ramMiB>1000000000 ||
            spec.requested.storageMiB>1000000000) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
         spec.desired=DesiredState::Present;
-        if(!iam.can(ctx,"nimbus:resource:create",ResourceId(ctx.tenant.raw()),toString(spec.kind),{},spec.requested).allowed)
+        const auto decision=iam.can(ctx,"nimbus:resource:create",ResourceId(ctx.tenant.raw()),toString(spec.kind),{},spec.requested);
+        policy=decision.policyId;
+        if(!decision.allowed)
             return finish(ErrorCode::Forbidden,method,route,&ctx);
         if(!engine || !audit) return finish(ErrorCode::Unavailable,method,route,&ctx);
         Json::Object business=p; business.erase("sessionToken");
@@ -342,9 +500,22 @@ struct Server::Impl {
             if(!saved.object()) return finish(ErrorCode::Unavailable,method,route,&ctx);
             const auto resultCode=number(*saved.object(),"code",-1);
             if(resultCode<0 || resultCode>16) return finish(ErrorCode::Unavailable,method,route,&ctx);
-            if(!record(method,route,ErrorCode(resultCode),&ctx)) return response(ErrorCode::Unavailable);
+            if(!record(method,route,ErrorCode(resultCode),&ctx)) return reply(ErrorCode::Unavailable);
+            if(state==2) {
+                QSqlQuery delivery(db);
+                delivery.prepare("SELECT payload FROM api_audit_delivery WHERE tenant=? AND key=?");
+                delivery.addBindValue(tenant); delivery.addBindValue(idem);
+                AuditEvent original;
+                if(!delivery.exec() || !delivery.next() ||
+                   !readEvent(delivery.value(0).toByteArray(),original) ||
+                   original.tenant!=ctx.tenant || original.actor!=ctx.actor ||
+                   original.requestHash!=text(*saved.object(),"requestId").toStdString() ||
+                   original.method!=method.toStdString() || original.path!=route.toStdString() ||
+                   original.result!=ErrorCode(resultCode) || !deliver(original))
+                    return reply(ErrorCode::Unavailable);
+            }
             if(state==2 && !exec("UPDATE api_commands SET state=1 WHERE tenant=? AND key=? AND state=2",{tenant,idem}))
-                return response(ErrorCode::Unavailable);
+                return reply(ErrorCode::Unavailable);
             return saved;
         }
         const auto rows=count("api_commands");
@@ -352,22 +523,30 @@ struct Server::Impl {
         // Durable pending claim precedes audit intent and effect. Never automatically retried.
         if(!exec("INSERT INTO api_commands VALUES(?,?,?,0,NULL)",{tenant,idem,fingerprint}))
             return finish(ErrorCode::Unavailable,method,route,&ctx);
-        if(!record(method,route,ErrorCode::Ok,&ctx)) return response(ErrorCode::Unavailable);
+        if(!record(method,route,ErrorCode::Ok,&ctx)) return reply(ErrorCode::Unavailable);
         const auto result=engine->createResource(ctx,spec,(tenant+':'+idem).toStdString());
-        const auto out=result?response(ErrorCode::Ok,Json::Object{{"id",bytes(result.value().toString())}},201):
-                              response(result.code());
+        const auto out=result?reply(ErrorCode::Ok,Json::Object{{"id",bytes(result.value().toString())}},201):
+                              reply(result.code());
         // Persist credential-free outcome before delivery. Crash before this write
         // remains state0 (uncertain); state2 can redeliver audit, never rerun effect.
-        if(!exec("UPDATE api_commands SET state=2,response=? WHERE tenant=? AND key=? AND state=0",
-                 {canonical(out),tenant,idem})) return response(ErrorCode::Unavailable);
-        if(!record(method,route,result.code(),&ctx)) return response(ErrorCode::Unavailable);
+        const auto completion=eventFor(method,route,result.code(),&ctx);
+        if(!db.transaction()) return reply(ErrorCode::Unavailable);
+        if(!exec("INSERT INTO api_audit_delivery VALUES(?,?,?)",
+                 {tenant,idem,canonical(auditBody(completion))}) ||
+           !exec("UPDATE api_commands SET state=2,response=? WHERE tenant=? AND key=? AND state=0",
+                 {canonical(out),tenant,idem}) || !db.commit()) {
+            db.rollback(); return reply(ErrorCode::Unavailable);
+        }
+        if(!deliver(completion)) return reply(ErrorCode::Unavailable);
         if(!exec("UPDATE api_commands SET state=1 WHERE tenant=? AND key=? AND state=2",
-                 {tenant,idem})) return response(ErrorCode::Unavailable);
+                 {tenant,idem})) return reply(ErrorCode::Unavailable);
         return out;
     }
     void accept() {
         while(listener.hasPendingConnections()) {
             auto* socket=listener.nextPendingConnection(); // Qt parent-owned by listener.
+            origin={socket->peerAddress().toString().toStdString(),socket->peerPort()};
+            beginCall();
             // One possible network origin (loopback), wall-time pre-auth accept bucket.
             if(connections>=limits.maxConnections ||
                !consume(originConnections,acceptClock.elapsed(),64,16)) {
@@ -381,12 +560,16 @@ struct Server::Impl {
             auto* timer=new QTimer(socket); // Qt parent ownership.
             timer->setSingleShot(true); timer->start(limits.timeoutMs);
             QObject::connect(timer,&QTimer::timeout,&owner,[this,socket] {
+                origin={socket->peerAddress().toString().toStdString(),socket->peerPort()};
+                beginCall();
                 record("INVALID","/timeout",ErrorCode::InvalidArgument); socket->abort();
             });
             QObject::connect(socket,&QTcpSocket::disconnected,&owner,[this,socket] {
                 --connections; socket->deleteLater();
             });
             QObject::connect(socket,&QTcpSocket::readyRead,&owner,[this,socket,state,timer] {
+              origin={socket->peerAddress().toString().toStdString(),socket->peerPort()};
+              beginCall();
               for(;;) {
                 state->buffer+=socket->read(MaxFrame+4-state->buffer.size());
                 while(state->buffer.size()>=4) {

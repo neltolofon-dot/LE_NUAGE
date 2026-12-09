@@ -13,6 +13,20 @@ CREATE TABLE IF NOT EXISTS api_nonces(
     PRIMARY KEY(principal,nonce)
 );
 CREATE INDEX IF NOT EXISTS api_nonces_expiry ON api_nonces(until_tick);
+-- F9 additive migration; preserves existing F7 command/nonces data.
+CREATE TABLE IF NOT EXISTS api_audit_meta(
+    id INTEGER PRIMARY KEY CHECK(id=1),
+    version INTEGER NOT NULL
+);
+INSERT OR IGNORE INTO api_audit_meta VALUES(1,1);
+-- Immutable sanitized completion metadata, committed with result/state 2.
+-- No token, signing key, plaintext request or hash of a secret.
+CREATE TABLE IF NOT EXISTS api_audit_delivery(
+    tenant TEXT NOT NULL,
+    key TEXT NOT NULL,
+    payload BLOB NOT NULL,
+    PRIMARY KEY(tenant,key)
+);
 -- state 0 = pending/uncertain: quarantined forever, never rerun automatically.
 -- state 1 = completed and post-effect audit append succeeded.
 -- state 2 = credential-free result durable, audit delivery pending; never rerun effect.

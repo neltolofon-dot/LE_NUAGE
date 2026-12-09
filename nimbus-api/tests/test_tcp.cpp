@@ -6,9 +6,12 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QCryptographicHash>
+#include <QSqlQuery>
+#include <QFile>
 #include <future>
 #include "nimbus/api/Server.hpp"
 #include "nimbus/core/iam/SecureToken.hpp"
+#include "nimbus/core/audit/AuditLog.hpp"
 using namespace nimbus::api;
 using namespace nimbus::contracts;
 using namespace nimbus::core::iam;
@@ -44,24 +47,30 @@ struct TestEngine final : ICloudEngine {
     ISimClock& clock() noexcept override { return time; }
 };
 struct TestAudit final : IAuditLog {
+    nimbus::core::audit::AuditLog real;
+    TestAudit(const QString& path,const ISimClock& clock):real(path,QByteArray(32,'a'),clock) {}
     bool fail=false;
     int calls=0, failAt=-1;
     std::vector<AuditEvent> events;
+    AuditEvent attempted;
     Result<void> append(const AuditEvent& e) override {
         ++calls;
+        attempted=e;
         if(fail || calls==failAt) return Error{ErrorCode::Unavailable,""};
-        events.push_back(e); return {};
+        const auto result=real.append(e);
+        if(result) events.push_back(e);
+        return result;
     }
-    Result<std::vector<AuditEvent>> query(const AuditQuery&) const override { return events; }
-    Result<std::vector<Anomaly>> anomalies(const TenantId&) const override { return std::vector<Anomaly>{}; }
-    Result<std::size_t> verifyChain() const override { return std::size_t(0); } // test sink, no F9 claim
+    Result<std::vector<AuditEvent>> query(const AuditQuery& q) const override { return real.query(q); }
+    Result<std::vector<Anomaly>> anomalies(const TenantId& t) const override { return real.anomalies(t); }
+    Result<std::size_t> verifyChain() const override { return real.verifyChain(); }
 };
 struct Local : QObject {
     QTemporaryDir dir;
     ManualSimClock clock{100000};
     IamService iam{dir.filePath("iam.sqlite"),clock};
     TestEngine engine{clock};
-    TestAudit audit;
+    TestAudit audit{dir.filePath("audit.sqlite"),clock};
     QByteArray secret=QByteArray::fromHex(randomNonce());
     UserId user,other,peer,denied;
     RoleId role,foreignRole;
@@ -80,7 +89,7 @@ struct Local : QObject {
         for(const auto& pair:{std::make_pair(tenant,std::vector<UserId>{user,peer}),std::make_pair(foreign,std::vector<UserId>{other})}) {
             QJsonArray users;
             for(auto id:pair.second) users.append(QString::fromStdString(id.toString()));
-            QJsonObject statement{{"effect","Allow"},{"actions",QJsonArray{"nimbus:resource:read","nimbus:resource:create","nimbus:iam:session:revoke","nimbus:iam:role:assume","nimbus:iam:policy:write"}},
+            QJsonObject statement{{"effect","Allow"},{"actions",QJsonArray{"nimbus:audit:read","nimbus:resource:read","nimbus:resource:create","nimbus:iam:session:revoke","nimbus:iam:role:assume","nimbus:iam:policy:write"}},
                                   {"resources",QJsonArray{QString::fromStdString("nimbus:tenant/"+pair.first.toString()+"/*")}}};
             QJsonObject p{{"version","2026-10-01"},{"name","allow"},{"statements",QJsonArray{statement}},{"attachedUsers",users}};
             if(!iam.bootstrapPolicy(pair.first,QJsonDocument(p).toJson(QJsonDocument::Compact))) throw std::runtime_error("policy");
@@ -146,6 +155,124 @@ QByteArray envelope(const ApiRequest& r,const QByteArray& secret) {
 class TcpTest : public QObject {
     Q_OBJECT
 private slots:
+    void realJournalTamperFailsClosed() {
+        Fixture f;
+        const auto token=field(f.login(),"sessionToken");
+        f.control([&] {
+            const auto name=QString::fromLatin1(randomNonce());
+            {
+                auto db=QSqlDatabase::addDatabase("QSQLITE",name);
+                db.setDatabaseName(f.local->dir.filePath("audit.sqlite"));
+                QVERIFY(db.open());
+                QSqlQuery q(db);
+                QVERIFY(q.exec("UPDATE audit_events SET path='/tampered' WHERE sequence=1"));
+                db.close();
+            }
+            QSqlDatabase::removeDatabase(name);
+            const auto broken=f.local->audit.verifyChain();
+            QVERIFY(broken); QCOMPARE(broken.value(),std::size_t(1));
+        });
+        QCOMPARE(f.call(f.request("POST","/sessions")).status,503);
+        QCOMPARE(f.call(f.request("GET","/audit",{{"sessionToken",token}})).status,503);
+    }
+    void realJournalRoutesAndCorrelation() {
+        Fixture f;
+        auto login=f.request("POST","/sessions");
+        const auto issued=f.call(login);
+        QCOMPARE(issued.status,201);
+        QCOMPARE(issued.requestId.size(),std::size_t(64));
+        Json session; QVERIFY(parse(b(issued.body),session));
+        const auto token=field(*session.object(),"sessionToken");
+        const auto foreign=f.login("beta");
+        const auto denied=f.login("denied");
+        QCOMPARE(f.call(f.request("GET","/audit",{{"sessionToken",field(denied,"sessionToken")}},"denied")).status,403);
+        QCOMPARE(f.call(login).status,401);
+        QCOMPARE(f.call(f.request("POST","/sessions"),QByteArray(32,'x')).status,401);
+        f.control([&] {
+            AuditEvent event;
+            event.at=f.local->clock.now(); event.tenant=f.local->tenant; event.actor=f.local->user;
+            event.method="GET"; event.path="=controlled-formula"; event.requestHash=std::string(64,'f');
+            QVERIFY(f.local->audit.append(event));
+            event.path=" "+QByteArray::fromHex("efbbbf").toStdString()+"=unicode-prefix";
+            QVERIFY(f.local->audit.append(event));
+        });
+        const auto query=f.call(f.request("GET","/audit",{{"sessionToken",token}}));
+        QCOMPARE(query.status,200);
+        QVERIFY(b(query.body).contains(b(issued.requestId)));
+        QVERIFY(!b(query.body).contains(field(foreign,"sessionId")));
+        QVERIFY(!b(query.body).contains(token));
+        QVERIFY(!b(query.body).contains(QCryptographicHash::hash(token,QCryptographicHash::Sha256).toHex()));
+        const auto csv=f.call(f.request("GET","/audit.csv",{{"sessionToken",token}}));
+        QCOMPARE(csv.status,200);
+        QVERIFY(b(csv.body).contains("'=controlled-formula"));
+        QVERIFY(b(csv.body).contains(QByteArray("' ")+QByteArray::fromHex("efbbbf")+"=unicode-prefix"));
+        QCOMPARE(f.call(f.request("GET","/audit",{{"sessionToken",token},{"tenant","hostile"}})).status,400);
+        QCOMPARE(f.call(f.request("GET","/audit",{{"sessionToken",token},{"limit",201}})).status,400);
+        const auto anomalies=f.call(f.request("GET","/audit/anomalies",{{"sessionToken",token}}));
+        QCOMPARE(anomalies.status,200);
+        f.control([&] {
+            const auto chain=f.local->audit.verifyChain(); QVERIFY(chain); QCOMPARE(chain.value(),std::size_t(0));
+            AuditQuery q; q.tenant=f.local->tenant;
+            const auto rows=f.local->audit.query(q); QVERIFY(rows);
+            bool found=false,replay=false,policy=false;
+            for(const auto& e:rows.value()) {
+                QVERIFY(e.tenant && *e.tenant==f.local->tenant);
+                if(e.requestHash==issued.requestId) {
+                    found=true; QVERIFY(e.actor && *e.actor==f.local->user); QVERIFY(e.origin.port!=0);
+                }
+                replay|=e.result==ErrorCode::ReplayDetected;
+                policy|=!e.policyId.empty();
+            }
+            QVERIFY(found); QVERIFY(replay); QVERIFY(policy);
+            for(const auto& name:{"audit.sqlite","audit.sqlite-wal","api.sqlite","api.sqlite-wal"}) {
+                QFile file(f.local->dir.filePath(name));
+                if(!file.exists()) continue;
+                QVERIFY(file.open(QIODevice::ReadOnly));
+                const auto stored=file.readAll();
+                QVERIFY(!stored.contains(token));
+                QVERIFY(!stored.contains(QCryptographicHash::hash(token,QCryptographicHash::Sha256).toHex()));
+                QVERIFY(!stored.contains(f.secret));
+                QVERIFY(!stored.contains(QCryptographicHash::hash(f.secret,QCryptographicHash::Sha256).toHex()));
+            }
+        });
+    }
+    void corruptDeliveryCannotChangeActor() {
+        Fixture f;
+        const auto token=field(f.login(),"sessionToken");
+        f.control([&] { f.local->audit.failAt=f.local->audit.calls+2; });
+        auto create=f.request("POST","/resources",creation(token)); create.idempotencyKey=1;
+        QCOMPARE(f.call(create).status,503);
+        f.control([&] {
+            f.local->audit.failAt=-1;
+            const auto name=QString::fromLatin1(randomNonce());
+            {
+                auto db=QSqlDatabase::addDatabase("QSQLITE",name);
+                db.setDatabaseName(f.local->dir.filePath("api.sqlite"));
+                QVERIFY(db.open());
+                QSqlQuery query(db);
+                QVERIFY(query.exec("SELECT payload FROM api_audit_delivery"));
+                QVERIFY(query.next());
+                Json payload;
+                QVERIFY(parse(query.value(0).toByteArray(),payload));
+                QVERIFY(payload.object());
+                std::get<Json::Object>(payload.value)["actor"]=b(f.local->other.toString());
+                query.finish();
+                QVERIFY(query.prepare("UPDATE api_audit_delivery SET payload=?"));
+                query.addBindValue(canonical(payload));
+                QVERIFY(query.exec());
+                db.close();
+            }
+            QSqlDatabase::removeDatabase(name);
+        });
+        auto retry=f.request("POST","/resources",creation(token)); retry.idempotencyKey=1;
+        QCOMPARE(f.call(retry).status,503);
+        f.control([&] {
+            QCOMPARE(f.local->engine.effects,1);
+            AuditQuery query; query.tenant=f.local->foreign;
+            const auto rows=f.local->audit.query(query);
+            QVERIFY(rows); QVERIFY(rows.value().empty());
+        });
+    }
     void sessionsReplayAndRestart() {
         Fixture f;
         auto req=f.request("POST","/sessions");
@@ -222,10 +349,28 @@ private slots:
         auto req=f.request("POST","/resources",creation(token)); req.idempotencyKey=1;
         QCOMPARE(f.call(req).status,503);
         int effects=0;
-        f.control([&] { effects=f.local->engine.effects; f.local->audit.failAt=-1; }); QCOMPARE(effects,1);
+        AuditEvent original;
+        f.control([&] {
+            original=f.local->audit.attempted;
+            effects=f.local->engine.effects; f.local->audit.failAt=-1;
+            f.local->clock.advance(100);
+        }); QCOMPARE(effects,1);
+        QCOMPARE(f.call(f.request("GET","/audit",{{"sessionToken",token}})).status,200);
         f.restart();
         req=f.request("POST","/resources",creation(token)); req.idempotencyKey=1;
-        QCOMPARE(f.call(req).status,201); // delivery recovery, not engine re-execution
+        const auto recovered=f.call(req);
+        QCOMPARE(recovered.status,201); // delivery recovery, not engine re-execution
+        QCOMPARE(recovered.requestId,original.requestHash);
+        f.control([&] {
+            const auto& delivered=f.local->audit.attempted;
+            QCOMPARE(delivered.at,original.at);
+            QCOMPARE(delivered.actor,original.actor);
+            QCOMPARE(delivered.tenant,original.tenant);
+            QCOMPARE(delivered.origin.port,original.origin.port);
+            QCOMPARE(delivered.origin.host,original.origin.host);
+            QCOMPARE(delivered.policyId,original.policyId);
+            QCOMPARE(delivered.requestHash,original.requestHash);
+        });
         f.control([&] { effects=f.local->engine.effects; }); QCOMPARE(effects,1);
         // A failed pre-effect audit leaves a durable uncertain claim, not a retryable effect.
         f.control([&] { f.local->audit.fail=true; });
