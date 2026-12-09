@@ -1,8 +1,7 @@
 # Owner: TOLOFON Nelkaël. Steve's engine sources live in f1-resources .. f11-chaos
 # and are added here by Steve when his branch is merged; do not edit his files.
 
-# f1-resources is re-enabled once its store layer and tests compile (see PROGRESS-STEVE.md).
-# add_subdirectory(f1-resources)
+add_subdirectory(f1-resources)
 add_subdirectory(f2-networks)
 add_subdirectory(f3-scheduler)
 add_subdirectory(f11-chaos)
@@ -16,6 +15,7 @@ target_include_directories(nimbus-core PUBLIC
 )
 target_link_libraries(nimbus-core PUBLIC
     nimbus-contracts
+    nimbus-f1
     nimbus-f2
     nimbus-f3
     nimbus-f11
