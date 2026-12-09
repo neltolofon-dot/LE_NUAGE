@@ -3,15 +3,37 @@
 ## État courant
 
 - **Branche** : `feat/security-console` exclusivement.
-- **Dernier commit métier publié** : `a2e2a847bd655ca2379f6d7c486f8c1650779b07`
-  (`feat(console): add signed API audit preview and private local launcher`).
-  Push réussi et SHA vérifié via `git ls-remote origin refs/heads/feat/security-console`.
-  La note de livraison est dans le commit documentaire suivant ; `git log -1`
-  donne son SHA sans référence circulaire.
-- **F5 livré au niveau bibliothèque**, avec les limites explicites ci-dessous.
-  Validation finale après revue et corrections : Debug 9/9, ASan 9/9,
-  compilations et tests avec codes de sortie 0, aucun avertissement détecté.
+- **Dernier commit publié** : `099cdadbfcde50c33f0d6c134d337c6bf94aecd4`
+  (fusion de la PR moteur `1e555e9`). Push et SHA distant vérifiés.
+- **F5/F7/F9 et intégration moteur livrés** ; F8 bibliothèque ajoutée après la
+  fusion. Validation commune : Debug 27/27, ASan 27/27, sorties 0,
+  aucun avertissement détecté. Voir les sections correspondantes ci-dessous.
 - **Responsabilités** : F5, F6, F7, F8, F9, F10, F12, Chacal, architecture, documentation, intégration.
+
+## F8 — coffre de secrets livré en bibliothèque
+
+Fichiers : `nimbus-core/include/nimbus/core/secretvault/SecretVault.hpp`,
+`src/secretvault/SecretVault.cpp`, `tests/test_secrets.cpp`,
+`database/schema/secrets_001.sql`, `docs/SECRETS.md`. Contrats inchangés.
+Clé maîtresse externe, clé par locataire enveloppée, AES-256-GCM avec AAD
+locataire/identifiant/version, nonces CSPRNG, rotation versionnée et anciennes
+versions déchiffrables. Autorisation réelle IAM via capacité issue de F5 ;
+propriété du locataire vérifiée avant l'autorisation fine pour un `NotFound`
+uniforme. Audit expurgé optionnel ; échec de livraison d'audit fait échouer
+l'opération. Aucun secret, mot de passe ni empreinte de valeur dans le code,
+les bases, les erreurs ou les événements.
+
+Tests `core.secrets` 7/7 : aller-retour binaire/NUL/Unicode, rotation et
+anciennes versions, isolation inter-locataires, altération ciphertext/AAD
+refusée, persistance après réouverture, bornes et erreurs. Validation commune
+finale : **27/27 Debug** (38,83 s) et **27/27 ASan** (73,42 s), sorties 0.
+Logs `/tmp/opencode/f8-{build,asan-build,full-build,full-ctest,asan-ctest}.log`.
+Livraison à venir : commit et push ciblés, puis documentation de matrice.
+
+Limites : pas de routes TCP `/secrets`, pas d'effacement de version, clé
+maîtresse de démonstration fournie localement ; l'intégration API doit
+fournir le journal réel F9. `ISecretEnvelope::encrypt/decrypt` générique
+utilise un identifiant factice, le coffre emploie les AAD réels.
 
 ## Intégration moteur validée
 
