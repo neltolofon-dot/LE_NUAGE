@@ -30,6 +30,12 @@ Le cahier des charges prime : voir `docs/SOURCE/README.md`. Lire les contrats av
 
 ## Git et preuves
 
+À chaque modification livrée : vérifier les changements (compiler/tester si le
+code est concerné), effectuer un commit ciblé puis pousser sur
+`feat/security-console`. Ne pas laisser une modification terminée uniquement en
+local. En cas d'échec de validation ou de push, signaler le blocage sans prétendre
+à une publication réussie.
+
 `main` : socle commun publié et vérifié (`1ba85bd5fcbe07d498904d215e57f595ca220b38`). `feat/security-console` en est issue et est publiée ; Steve travaille sur `feat/cloud-engine`. Commits ciblés, revue et intégration explicites ; aucun force-push ou `reset --hard`. Ne jamais versionner secrets, token GitHub, bases personnelles ou PDF sans autorisation.
 
 Rapporter exactement les commandes de validation, résultats et contrôles non exécutés. Les six tests du socle ne valident ni F1–F12 ni S1–S10. La validation finale de cette documentation appartient à l’orchestrateur.
