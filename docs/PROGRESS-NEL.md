@@ -322,7 +322,7 @@ politiques refusée par défaut.
   purge/LRU ; une éviction impose de résoudre à nouveau le jeton. Origine
   fournie uniquement par le transport.
 - Plafond financier non nul : refus conservateur faute de dépense fiable F10.
-- Simulateurs hypothétiques, sans MFA et sans origine ; pas de graphe F6.
+- Simulateurs hypothétiques, sans MFA et sans origine. F6 est un graphe statique : aucune simulation dynamique de chaîne d'appels.
 - Ancien schéma IAM expérimental incompatible : erreur explicite, pas de migration
   destructive. Reprise et migrations à coordonner.
 - `FakeCloudEngine` est un **double de test** : il ne prouve pas que le moteur réel fonctionne.

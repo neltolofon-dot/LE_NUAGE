@@ -1,7 +1,7 @@
 # Exigences et critères d’acceptation
 
 Source : cahier des charges, parties 4 et 6 (pages 8–12). Chaque ligne est obligatoire.
-La matrice initiale ci-dessous conserve les critères du socle ; pour F1–F5/F7–F9/F11,
+La matrice initiale ci-dessous conserve les critères du socle ; pour F1–F9/F11,
 l'aperçu F12 et les aspects couverts de S1/S2/S3/S5/S7/S8/S9, les suivis en fin de document remplacent le
 statut initial. Aucun test IAM ne valide le moteur cloud réel ni les scènes finales.
 
