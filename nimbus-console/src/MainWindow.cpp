@@ -2,6 +2,9 @@
 
 #include <QDateTime>
 #include <QHeaderView>
+#include <QTreeView>
+#include <QComboBox>
+#include <QTabWidget>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -153,7 +156,45 @@ MainWindow::MainWindow(QByteArray keyId, QByteArray secretHex, QWidget* parent, 
     auditTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     auditTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
     auditTable_->setAlternatingRowColors(false);
-    page->addWidget(auditTable_, 1);
+    auto* tabs = new QTabWidget(root);
+    auto* auditTab = new QWidget(tabs);
+    auto* auditLayout = new QVBoxLayout(auditTab);
+    auditLayout->addWidget(auditTable_);
+    tabs->addTab(auditTab, QStringLiteral("Journal"));
+
+    auto* resourceTab = new QWidget(tabs);
+    auto* resourceLayout = new QVBoxLayout(resourceTab);
+    auto* filters = new QHBoxLayout;
+    filterEdit_ = new QLineEdit(resourceTab);
+    filterEdit_->setPlaceholderText(QStringLiteral("Filtrer texte / étiquette"));
+    filterEdit_->setObjectName(QStringLiteral("resourceFilter"));
+    connect(filterEdit_, &QLineEdit::textChanged, &resourceFilter_, &ResourceFilter::setTextFilter);
+    filters->addWidget(filterEdit_);
+    stateCombo_ = new QComboBox(resourceTab);
+    stateCombo_->addItems({QStringLiteral("Tous"), QStringLiteral("running"),
+                           QStringLiteral("degraded"), QStringLiteral("pending"),
+                           QStringLiteral("failed"), QStringLiteral("stopped")});
+    stateCombo_->setObjectName(QStringLiteral("stateFilter"));
+    connect(stateCombo_, &QComboBox::currentTextChanged, &resourceFilter_, [this](const QString& text) {
+        resourceFilter_.setStateFilter(text == QStringLiteral("Tous") ? QString{} : text);
+    });
+    filters->addWidget(stateCombo_);
+    resourceLayout->addLayout(filters);
+    resourceView_ = new QTreeView(resourceTab);
+    resourceView_->setObjectName(QStringLiteral("resourceView"));
+    resourceFilter_.setSourceModel(&resourceModel_);
+    resourceView_->setModel(&resourceFilter_);
+    resourceView_->setAlternatingRowColors(true);
+    resourceLayout->addWidget(resourceView_);
+    tabs->addTab(resourceTab, QStringLiteral("Ressources"));
+
+    auto* topologyTab = new QWidget(tabs);
+    auto* topologyLayout = new QVBoxLayout(topologyTab);
+    topology_ = new TopologyWidget(topologyTab);
+    topology_->setObjectName(QStringLiteral("topologyView"));
+    topologyLayout->addWidget(topology_);
+    tabs->addTab(topologyTab, QStringLiteral("Topologie"));
+    page->addWidget(tabs, 1);
     messageLabel_ = new QLabel(QStringLiteral("Connectez-vous pour charger les événements réellement disponibles."), root);
     messageLabel_->setObjectName(QStringLiteral("messageLabel"));
     messageLabel_->setStyleSheet(QStringLiteral("color:#8b979e;"));
@@ -253,8 +294,59 @@ void MainWindow::authenticate() {
             connectButton_->setText(QStringLiteral("Se déconnecter"));
             refreshButton_->setEnabled(true);
             secretInput_->clear();
+            loadResources();
             showMessage(QStringLiteral("Session ouverte. Les listes restent vides tant qu’aucune donnée réelle n’est renvoyée par le serveur."));
             loadAudit();
+        }, Qt::QueuedConnection);
+    });
+    task_ = thread;
+    thread->start();
+}
+
+void MainWindow::applyResourceRows(const QByteArray& body) {
+    const auto doc = QJsonDocument::fromJson(body);
+    QVector<ResourceRow> rows;
+    if (doc.isArray()) {
+        for (const auto& value : doc.array()) {
+            const auto object = value.toObject();
+            ResourceRow row;
+            row.id = object.value(QStringLiteral("id")).toString();
+            row.name = object.value(QStringLiteral("name")).toString();
+            row.kind = object.value(QStringLiteral("kind")).toString();
+            row.desired = QString::number(object.value(QStringLiteral("desired")).toInt());
+            row.observed = QString::number(object.value(QStringLiteral("observed")).toInt());
+            row.tags = object.value(QStringLiteral("tags")).toString();
+            rows.push_back(std::move(row));
+        }
+    }
+    resourceModel_.setRows(rows);
+    topology_->setResources(rows);
+}
+
+void MainWindow::loadResources() {
+    if (token_.isEmpty() || task_) return;
+    const auto secret = secret_;
+    const auto key = keyId_;
+    const auto token = token_;
+    const auto port = port_;
+    const auto epoch = static_cast<quint64>(QDateTime::currentMSecsSinceEpoch());
+    auto* thread = QThread::create([this, secret, key, token, port, epoch] {
+        nimbus::api::TcpApiClient client(port, secret, 5000);
+        nimbus::contracts::ApiRequest request;
+        request.method = "GET";
+        request.path = "/resources";
+        request.keyId = key.toStdString();
+        request.body = QJsonDocument(QJsonObject{{QStringLiteral("sessionToken"), QString::fromUtf8(token)}})
+                           .toJson(QJsonDocument::Compact).toStdString();
+        request.timestamp = static_cast<nimbus::contracts::Tick>(epoch);
+        const auto result = client.call(request);
+        QByteArray body;
+        if (result && result.value().status >= 200 && result.value().status < 300) {
+            body = QByteArray::fromStdString(result.value().body);
+        }
+        QMetaObject::invokeMethod(this, [this, thread = QThread::currentThread(), body] {
+            finishTask(thread);
+            if (!body.isEmpty()) applyResourceRows(body);
         }, Qt::QueuedConnection);
     });
     task_ = thread;

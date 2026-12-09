@@ -4,6 +4,7 @@
 #include <QTableWidget>
 #include <QtTest>
 #include "nimbus/console/MainWindow.hpp"
+#include "nimbus/console/ResourceModel.hpp"
 
 class ConsolePreviewTest final : public QObject {
     Q_OBJECT
@@ -39,6 +40,34 @@ private slots:
     void constructorUsesRequestedPort() {
         nimbus::console::MainWindow window({}, {}, nullptr, 5278);
         QCOMPARE(window.findChild<QLineEdit*>(QStringLiteral("portInput"))->text(), QStringLiteral("5278"));
+    }
+
+    void resourceModelFiltersAndTopologyStaysHonest() {
+        using namespace nimbus::console;
+        ResourceModel model;
+        model.setRows({{QStringLiteral("vm-1"), QStringLiteral("web"), QStringLiteral("VM"),
+                        QStringLiteral("Present"), QStringLiteral("Ready"), QStringLiteral("tier=front")},
+                       {QStringLiteral("vm-2"), QStringLiteral("db"), QStringLiteral("VM"),
+                        QStringLiteral("Present"), QStringLiteral("Failed"), QStringLiteral("tier=data")}});
+        ResourceFilter filter;
+        filter.setSourceModel(&model);
+        filter.setStateFilter(QStringLiteral("Failed"));
+        QCOMPARE(filter.rowCount(), 1);
+        QCOMPARE(filter.index(0, 0).data().toString(), QStringLiteral("db"));
+        filter.setStateFilter(QStringLiteral("Tous"));
+        filter.setTextFilter(QStringLiteral("tier=front"));
+        QCOMPARE(filter.rowCount(), 1);
+        QCOMPARE(filter.index(0, 0).data().toString(), QStringLiteral("web"));
+        TopologyWidget topology;
+        topology.resize(600, 220);
+        topology.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&topology));
+        QImage image(topology.size(), QImage::Format_ARGB32);
+        topology.render(&image);
+        QVERIFY(!image.isNull());
+        topology.setResources({});
+        topology.render(&image);
+        QVERIFY(!image.isNull());
     }
 };
 

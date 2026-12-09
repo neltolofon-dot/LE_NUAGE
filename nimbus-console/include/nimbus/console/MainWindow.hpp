@@ -4,10 +4,15 @@
 #include <QByteArray>
 #include <QThread>
 
+#include "nimbus/console/ResourceModel.hpp"
+
 class QLabel;
 class QLineEdit;
 class QPushButton;
 class QTableWidget;
+class QTreeView;
+class QLineEdit;
+class QComboBox;
 
 namespace nimbus::console {
 
@@ -20,6 +25,8 @@ public:
 private:
     void authenticate();
     void loadAudit();
+    void loadResources();
+    void applyResourceRows(const QByteArray& body);
     void finishTask(QThread* thread);
     void showMessage(const QString& message, bool error = false);
     void clearSession();
@@ -31,6 +38,12 @@ private:
     QLabel* connectionLabel_ = nullptr;
     QLabel* messageLabel_ = nullptr;
     QTableWidget* auditTable_ = nullptr;
+    QTreeView* resourceView_ = nullptr;
+    QLineEdit* filterEdit_ = nullptr;
+    QComboBox* stateCombo_ = nullptr;
+    TopologyWidget* topology_ = nullptr;
+    ResourceModel resourceModel_;
+    ResourceFilter resourceFilter_;
     QByteArray token_;
     QByteArray secret_;
     QByteArray keyId_;

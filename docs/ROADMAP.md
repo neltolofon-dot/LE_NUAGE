@@ -7,13 +7,13 @@ sur `main` (`1ba85bd`), branche `feat/security-console` créée et publiée.
 F5 livré au niveau bibliothèque (`3da6b98`), validation Debug/ASan : 9/9.
 Cela ne valide ni le moteur cloud de Steve ni les scènes finales.
 
-## Phase B — F5–F10 livrés, prochaine étape F12
+## Phase B — F5–F10, Chacal et F12 partiel
 
 F7 : correctif IAM `696dd7b`, API `5217ede`. Validation finale Debug/ASan :
 11/11 dans chaque configuration ; limites d'intégration dans `PROGRESS-NEL.md`.
 Le moteur réel et le journal F9 ne sont pas remplacés par les doubles des tests.
 
-F8 : coffre `b49c79e`, 27/27. F6 : analyseur, 28/28. F10 : facturation entière, 29/29 Debug/ASan. Prochaine étape F12.
+F8 : coffre `b49c79e`, 27/27. F6 : analyseur, 28/28. F10 : facturation entière, 29/29. Chacal et F12 partiel : 30/30 Debug. Reste : éditeur/dashboard F12 et intégration API du moteur.
 
 F9 : journal réel `c2ceb7c`, intégration API `e958e2f`. Premier aperçu graphique
 connecté `a2e2a84` ; F12 complet reste à réaliser. Validation finale commune :
