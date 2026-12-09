@@ -5,7 +5,7 @@
 // methods require an authenticated AuthContext and derive the tenant from it.
 
 #include <optional>
-#include <map>
+#include <list>
 #include <string>
 #include <vector>
 
@@ -17,6 +17,8 @@
 #include "nimbus/contracts/Policy.hpp"
 #include "nimbus/core/iam/IamStore.hpp"
 #include "nimbus/core/iam/PolicyEngine.hpp"
+
+namespace nimbus::api { class SessionIssuer; }
 
 namespace nimbus::core::iam {
 
@@ -90,11 +92,27 @@ public:
     [[nodiscard]] const PolicyEngine& engine() const noexcept { return engine_; }
 
 private:
+    friend class nimbus::api::SessionIssuer;
+    // Friend must first verify the signature against its configured key/user mapping.
+    // A signature authenticates the account, not a second factor.
+    [[nodiscard]] contracts::Result<SessionRecord> issueAuthenticatedSession(
+        const UserId& actor, contracts::Tick durationMs);
+    [[nodiscard]] contracts::Result<SessionRecord> mintSession(
+        const UserId& actor, bool mfaVerified, contracts::Tick durationMs);
+    void pruneCapabilities() const;
     [[nodiscard]] contracts::Result<contracts::AuthContext> authoritative(
         const contracts::AuthContext& context) const;
     // Local bearer-authenticated capabilities; requestNonce is not a client nonce
     // at this boundary. F7 must obtain contexts through contextForToken.
-    mutable std::map<std::string, SessionId> capabilities_;
+    // One capability per session, most recently used first. At 4096 active grants,
+    // eviction fails old handles closed; resolving the bearer again mints a new
+    // random capability, never reactivating the evicted handle.
+    struct Capability {
+        SessionId session;
+        std::string nonce;
+    };
+    mutable std::list<Capability> capabilities_;
+    mutable unsigned resolutionsSincePrune_ = 0;
     bool setup_ = true;
     IamStore store_;
     const contracts::ISimClock& clock_;

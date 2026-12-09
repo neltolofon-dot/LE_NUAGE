@@ -21,10 +21,12 @@ utilisateur. Appeler `sealBootstrap()` avant d'accepter des clients.
 l'utilisateur et l'éventuelle délégation. Modifier les champs tenant, acteur,
 MFA ou rôle d'un contexte ne doit jamais étendre ses droits.
 
-Les capacités sont locales à une instance du service, bornées à 4096 ; la
-saturation refuse de nouvelles résolutions. Leur gestion à long terme devra
-être adaptée dans F7. Ne pas confondre cette capacité avec le nonce anti-rejeu
-du protocole TCP : celui-ci n'est pas encore implémenté.
+Les capacités sont locales à une instance du service, bornées à 4096 sessions
+actives. Résoudre plusieurs fois le même jeton réutilise sa capacité ; les
+entrées expirées/révoquées sont purgées périodiquement. Une éviction LRU invalide
+définitivement l'ancien contexte ; une nouvelle preuve du jeton permet d'obtenir
+une nouvelle capacité, sans réactiver l'ancien contexte. Ne pas confondre cette
+capacité avec le nonce anti-rejeu du protocole TCP.
 
 L'origine provient du transport de confiance, pas d'un champ JSON client.
 Les identifiants de ressource, étiquettes et capacités utilisés pour autoriser
@@ -60,8 +62,13 @@ Les migrations du moteur cloud restent sous la responsabilité de Steve.
 
 ## Limites avant F7
 
-Pas encore d'authentification signée TCP, d'anti-rejeu réseau, de limitation de
-débit ou d'audit chaîné. F7 doit fournir une émission de session après preuve
-cryptographique réelle et vérification de MFA ; il ne doit pas exposer les
-paramètres de provisionnement comme identité authentifiée.
+L'émission après authentification passe par une méthode privée accessible
+uniquement au pont interne `nimbus::api::SessionIssuer`. Celui-ci doit vérifier
+la signature et l'association clé/compte de confiance avant de l'appeler.
+Cette émission fonctionne après fermeture du provisionnement ; elle dérive
+l'identité de SQLite et force MFA à faux : une signature HMAC seule n'est pas
+une authentification renforcée.
+
+F7 réseau est en cours de livraison ; l'audit chaîné relève de F9. Ne jamais
+exposer les paramètres de provisionnement comme identité authentifiée.
 Ne pas revendiquer S1, S3 de bout en bout ou S10 sur la seule base des tests IAM.

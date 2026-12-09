@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <limits>
-#include <QCryptographicHash>
 
 #include "nimbus/core/iam/PolicyJson.hpp"
 #include "nimbus/core/iam/SecureToken.hpp"
@@ -108,6 +107,15 @@ Result<PolicyId> IamService::installPolicy(const AuthContext& caller, const QByt
 Result<SessionRecord> IamService::issueSession(const UserId& actor, bool mfaVerified,
                                                 Tick durationMs) {
     if (!setup_) return Error{ErrorCode::Forbidden, "provisioning session issuance sealed"};
+    return mintSession(actor, mfaVerified, durationMs);
+}
+
+Result<SessionRecord> IamService::issueAuthenticatedSession(const UserId& actor, Tick durationMs) {
+    return mintSession(actor, false, durationMs);
+}
+
+Result<SessionRecord> IamService::mintSession(const UserId& actor, bool mfaVerified,
+                                              Tick durationMs) {
     const auto user = store_.userById(actor);
     if (!user) return user.error();
     if (!user.value().active) return Error{ErrorCode::Unauthenticated, "inactive account"};
@@ -146,8 +154,6 @@ Result<SessionRecord> IamService::issueSession(const UserId& actor, bool mfaVeri
 
 Result<AuthContext> IamService::contextForToken(const std::string& token,
                                                  const Origin& origin) const {
-    if (capabilities_.size() >= 4096)
-        return Error{ErrorCode::Unauthenticated, "authentication context limit"};
     if (token.empty() || token.size() > 128) {
         return Error{ErrorCode::Unauthenticated, "invalid token"};
     }
@@ -171,10 +177,41 @@ Result<AuthContext> IamService::contextForToken(const std::string& token,
     context.origin = origin;
     context.authenticatedAt = session.value().issuedAt;
     context.expiresAt = session.value().expiresAt;
-    context.requestNonce = SecureRandom::hex(32);
-    capabilities_[QCryptographicHash::hash(QByteArray::fromStdString(context.requestNonce),
-        QCryptographicHash::Sha256).toHex().toStdString()] = context.session;
-    return authoritative(context);
+    if (++resolutionsSincePrune_ >= 64) {
+        pruneCapabilities();
+        resolutionsSincePrune_ = 0;
+    }
+    const auto existing = std::find_if(capabilities_.begin(), capabilities_.end(),
+        [&](const Capability& c) { return c.session == context.session; });
+    if (existing != capabilities_.end()) {
+        context.requestNonce = existing->nonce;
+        capabilities_.splice(capabilities_.begin(), capabilities_, existing);
+    } else {
+        context.requestNonce = SecureRandom::hex(32);
+        if (capabilities_.size() >= 4096) capabilities_.pop_back();
+        capabilities_.push_front({context.session, context.requestNonce});
+    }
+    const auto verified = authoritative(context);
+    if (!verified) capabilities_.pop_front();
+    return verified;
+}
+
+void IamService::pruneCapabilities() const {
+    const auto assumptions = store_.assumptions();
+    for (auto it = capabilities_.begin(); it != capabilities_.end();) {
+        const auto session = store_.sessionById(it->session);
+        const bool inactiveAssumption = session && session.value().assumedRole &&
+            (!assumptions || !std::any_of(assumptions.value().begin(), assumptions.value().end(),
+                [&](const AssumptionRecord& a) {
+                    return a.nonce == session.value().assumptionNonce && !a.revoked &&
+                           a.issuedAt <= clock_.now() && a.expiresAt > clock_.now();
+                }));
+        if (!session || session.value().revoked || session.value().expiresAt <= clock_.now() ||
+            inactiveAssumption)
+            it = capabilities_.erase(it);
+        else
+            ++it;
+    }
 }
 
 Result<SessionRecord> IamService::assumeRole(const AuthContext& caller, const RoleId& role,
@@ -355,10 +392,13 @@ Result<void> IamService::bootstrapUserBound(const TenantId& tenant, const UserId
 }
 
 Result<AuthContext> IamService::authoritative(const AuthContext& input) const {
-    const auto capability = capabilities_.find(QCryptographicHash::hash(
-        QByteArray::fromStdString(input.requestNonce), QCryptographicHash::Sha256).toHex().toStdString());
-    if (capability == capabilities_.end() || capability->second != input.session)
+    const auto capability = std::find_if(capabilities_.begin(), capabilities_.end(),
+        [&](const Capability& c) {
+            return c.nonce == input.requestNonce && c.session == input.session;
+        });
+    if (capability == capabilities_.end())
         return Error{ErrorCode::Unauthenticated, "bearer authentication required"};
+    capabilities_.splice(capabilities_.begin(), capabilities_, capability);
     const auto stored = store_.sessionById(input.session);
     if (!stored) return Error{ErrorCode::Unauthenticated, "session unavailable"};
     const auto& s = stored.value();

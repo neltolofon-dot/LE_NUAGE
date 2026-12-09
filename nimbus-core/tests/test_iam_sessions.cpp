@@ -8,6 +8,41 @@ using namespace nimbus::contracts;
 class TestIamSessions : public QObject {
     Q_OBJECT
 private slots:
+    void repeatedResolutionsReuseCapability() {
+        IamFixture f;
+        for (int i = 0; i < 5001; ++i) {
+            Origin origin;
+            origin.host = "trusted-transport";
+            const auto context = f.service->contextForToken(f.adminToken, origin);
+            QVERIFY(context);
+            QCOMPARE(context.value().requestNonce, f.adminCtx.requestNonce);
+            QCOMPARE(context.value().origin.host, origin.host);
+        }
+    }
+
+    void capabilitiesRecycleAndEvictedHandlesFailClosed() {
+        IamFixture f;
+        const auto oldest = f.adminCtx;
+        auto revokedSession = f.service->issueSession(f.reader, false, 60000);
+        QVERIFY(revokedSession);
+        const auto revoked = f.service->contextForToken(revokedSession.value().token, Origin{});
+        QVERIFY(revoked);
+        QVERIFY(f.service->revokeSession(f.adminCtx, revoked.value().session));
+        for (int i = 0; i < 5001; ++i) {
+            const auto session = f.service->issueSession(f.reader, false, 60000);
+            QVERIFY(session);
+            QVERIFY(f.service->contextForToken(session.value().token, Origin{}));
+        }
+        QVERIFY(!f.service->can(oldest, "nimbus:resource:read", f.resource).allowed);
+        const auto renewed = f.service->contextForToken(f.adminToken, Origin{});
+        QVERIFY(renewed);
+        QVERIFY(renewed.value().requestNonce != oldest.requestNonce);
+        QVERIFY(f.service->can(renewed.value(), "nimbus:resource:read", f.resource).allowed);
+        QVERIFY(!f.service->can(oldest, "nimbus:resource:read", f.resource).allowed);
+        QVERIFY(!f.service->contextForToken(revokedSession.value().token, Origin{}));
+        QVERIFY(!f.service->can(revoked.value(), "nimbus:resource:read", f.resource).allowed);
+    }
+
     void contextsAreAuthoritativeAndRevocationImmediate() {
         IamFixture f;
         QVERIFY(f.service->can(f.adminCtx, "nimbus:resource:read", f.resource).allowed);

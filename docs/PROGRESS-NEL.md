@@ -13,6 +13,21 @@
   compilations et tests avec codes de sortie 0, aucun avertissement détecté.
 - **Responsabilités** : F5, F6, F7, F8, F9, F10, F12, Chacal, architecture, documentation, intégration.
 
+### F7 — lot IAM préparatoire
+
+Registre de capacités corrigé : réutilisation par session, purge et éviction LRU
+bornée à 4096 ; ancien handle évincé refusé même après nouvelle résolution du
+jeton. Pont privé d'émission authentifiée, identités lues en base, MFA faux ;
+le provisionnement public reste fermé après `sealBootstrap()`.
+
+Régression réellement exécutée :
+`cmake --build build-debug --target test-core-iam_sessions -j4` (sortie 0),
+`QT_QPA_PLATFORM=offscreen ctest --test-dir build-debug -R '^core\.iam_sessions$' --output-on-failure`
+(sortie 0, 1/1, 36,34 s). Plus de 5000 résolutions et plus de 5000 sessions,
+révocation et non-réactivation des handles évincés. Logs
+`/tmp/opencode/iam-recycle-{build,ctest}.log`. Les autres tests et ASan du lot F7
+réseau restent à exécuter après stabilisation des sources.
+
 ## Tâches terminées (socle, Phase A)
 
 | Tâche | État |
@@ -67,8 +82,9 @@ politiques refusée par défaut.
 - Sessions initiales : provisionnement de confiance seulement ; appeler
   `sealBootstrap()` avant tout client. F7 doit implémenter l'émission après
   authentification signée ; jamais d'identité/MFA déclarée par le client.
-- Registre de capacités locales borné à 4096 résolutions par instance, sans
-  récupération : saturation refusée. Origine fournie uniquement par le transport.
+- Registre de capacités locales borné à 4096 sessions actives, recyclable par
+  purge/LRU ; une éviction impose de résoudre à nouveau le jeton. Origine
+  fournie uniquement par le transport.
 - Plafond financier non nul : refus conservateur faute de dépense fiable F10.
 - Simulateurs hypothétiques, sans MFA et sans origine ; pas de graphe F6.
 - Ancien schéma IAM expérimental incompatible : erreur explicite, pas de migration
