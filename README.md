@@ -2,7 +2,7 @@
 
 Plan de contrôle pédagogique d’Harmattan Cloud : ressources entièrement simulées, exécution locale et démonstration hors ligne. Aucun hyperviseur, conteneur réel ou service tiers n’est appelé.
 
-> **Moteur, IAM, API TCP, audit, coffre et analyseur de privilèges.** La PR moteur de Steve est intégrée à `feat/security-console` avec F5/F7/F9 : **26/26 tests Debug et ASan**, et quatre scènes moteur validées. Une première console permet la connexion et la consultation de l'audit ; ce n'est pas F12 complet. F8 est une bibliothèque : aucune route TCP de secrets. Consulter [intégration](docs/INTEGRATION-ENGINE.md), [IAM](docs/IAM.md), [audit](docs/AUDIT.md) et [progression](docs/PROGRESS-NEL.md) pour les preuves et limites. Le moteur compilé n'est pas encore relié à l'hôte API ; aucun faux moteur n'y est injecté.
+> **Moteur, IAM, API TCP, audit, coffre, analyseur de privilèges et facturation.** La PR moteur de Steve est intégrée à `feat/security-console` avec F5/F7/F9 : **26/26 tests Debug et ASan**, et quatre scènes moteur validées. Une première console permet la connexion et la consultation de l'audit ; ce n'est pas F12 complet. F8 est une bibliothèque : aucune route TCP de secrets. Consulter [intégration](docs/INTEGRATION-ENGINE.md), [IAM](docs/IAM.md), [audit](docs/AUDIT.md) et [progression](docs/PROGRESS-NEL.md) pour les preuves et limites. Le moteur compilé n'est pas encore relié à l'hôte API ; aucun faux moteur n'y est injecté.
 
 ## Dépendances
 

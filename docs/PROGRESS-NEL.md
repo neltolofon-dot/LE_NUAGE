@@ -321,7 +321,7 @@ politiques refusée par défaut.
 - Registre de capacités locales borné à 4096 sessions actives, recyclable par
   purge/LRU ; une éviction impose de résoudre à nouveau le jeton. Origine
   fournie uniquement par le transport.
-- Plafond financier non nul : refus conservateur faute de dépense fiable F10.
+- Plafond financier non nul : refus conservateur dans IAM en attendant le raccordement complet aux dépenses F10 via l'API.
 - Simulateurs hypothétiques, sans MFA et sans origine. F6 est un graphe statique : aucune simulation dynamique de chaîne d'appels.
 - Ancien schéma IAM expérimental incompatible : erreur explicite, pas de migration
   destructive. Reprise et migrations à coordonner.
