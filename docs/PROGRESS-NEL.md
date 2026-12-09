@@ -28,7 +28,7 @@ anciennes versions, isolation inter-locataires, altération ciphertext/AAD
 refusée, persistance après réouverture, bornes et erreurs. Validation commune
 finale : **27/27 Debug** (38,83 s) et **27/27 ASan** (73,42 s), sorties 0.
 Logs `/tmp/opencode/f8-{build,asan-build,full-build,full-ctest,asan-ctest}.log`.
-Livraison à venir : commit et push ciblés, puis documentation de matrice.
+Commit publié `b49c79e3ff1e5e54c6604075f963357513744a06`, SHA distant vérifié.
 
 Limites : pas de routes TCP `/secrets`, pas d'effacement de version, clé
 maîtresse de démonstration fournie localement ; l'intégration API doit
