@@ -1,0 +1,7 @@
+﻿// Generated from nimbus-core/f10-billing/schema/001_initial.sql at configure time.
+namespace nimbus::f10::detail {
+
+extern const char* const kBillingSchemaSql;
+const char* const kBillingSchemaSql = R"SQL(@NIMBUS_F10_SCHEMA_SQL@)SQL";
+
+}  // namespace nimbus::f10::detail

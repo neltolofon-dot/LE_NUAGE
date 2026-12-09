@@ -225,3 +225,46 @@ la machine de soutenance.
 Brancher `DeploymentController::snapshot()` et le transcript `hotes` sur `ICloudEngine` /
 `ConsoleSnapshot` avec Nel, puis étendre `hotes` aux scènes 5 à 10 lorsque F5–F9 seront
 disponibles. Ne pas modifier `docs/REQUIREMENTS.md` unilatéralement.
+
+## F10 - Mesure, quotas et facturation (implementation socle)
+
+- **Branche** : `feat/billing` (cree depuis `origin/main` `1e555e9`, PR #1 fusionnee).
+- **Responsable** : EDJROSSE Steve (F10). Aucun fichier securite/console Nel modifie.
+
+### Fichiers ajoutes/modifies
+- `nimbus-core/f10-billing/` (nouveau module) :
+  - `include/nimbus/f10/BillingDatabase.hpp` + `src/BillingDatabase.cpp` : connexion SQLite `billing.sqlite` thread-confinee (modele F1), WAL + FK + busy_timeout, migrations versionnees (`schema_migrations`), requetes preparees, transactions `BEGIN IMMEDIATE`/`COMMIT`.
+  - `schema/001_initial.sql` + `schema/billing_schema.cpp.in` : schema `usage_events`, `quotas`, `quota_usage`, `invoices`, `invoice_lines`, index `(tenant_id, period_start, period_end)` et contrainte d'unicite `(tenant_id, resource_id, period_start, period_end)` pour deduplication des mesures.
+  - `include/nimbus/f10/BillingEngine.hpp` + `src/BillingEngine.cpp` : `IMeter` + `IBillingEngine` concrets. Mesure (`recordUsage`/`events`), agregation par periode, quotas souples/durs (`checkQuota` compatible F3), politique tarifaire par paliers (`PricingPolicy`/`PriceTier`), facture (`invoice`), recalcul independant (`independentRecompute` relit les evenements bruts et reprix), digest de verification FNV-1a, persistance idempotente facture (meme digest = no-op, digest different = conflit), rendu PDF local via `QPdfWriter` (Qt Gui, aucune dependance tierce/reseau).
+- `nimbus-core/f10-billing/tests/test_billing.cpp` : tests CTest F10.
+- `nimbus-core/CMakeLists.txt` : ajout `add_subdirectory(f10-billing)` + lien `nimbus-f10` dans `nimbus-core`.
+- `CMakeLists.txt` : ajout composant Qt `Gui` (pour `QPdfWriter`).
+
+### Contrat / integration F3
+- `BillingEngine::checkQuota(const TenantId&, const Capacity&)` respecte `contracts::IBillingEngine` : `HardLimit` si depassement CPU/RAM/stockage (ou plafond depense dur atteint), `SoftLimit` si plafond depense souple atteint, `Within` sinon. Aucun quota configure => `Within` explicite (pas de refus silencieux).
+- Integration prouvee par test reel : `schedulerQuotaGateUsesRealBillingEngine` cable `nimbus::f3::Scheduler` avec `BillingEngine` reel ; une demande depassant le quota CPU est refusee avec explication contenant `quota`. Les tests F3 existants (`f3.scheduler`) restent verts.
+
+### Monnaie / paliers / arrondi (preuve)
+- Montants = `contracts::Money` (`int64_t`) ; aucune arithmetique flottante.
+- Calcul : `amount_ligne = sum(trunc(q_i * prix_i / echelle_i))` par palier, troncature vers zero une seule fois par ligne/palier (division entiere C++ sur entiers signes). Somme des lignes puis taxe = `trunc(sous_total * permille / 1000)` (une fois). Overflow detecte (`__int128` intermediaire sur MinGW/GCC).
+- Test `tieredPricingIsIntegerAndTruncatedOncePerLine` : CPU 3700s => 7300 ; stockage 12000 MiB-heures => 11120 ; trafic 2000 MiB => 8048 ; troncature 1/3=>0, 2/3=>0, 3/3=>1.
+- Test `invoiceAndIndependentRecomputeMatch` : total facture = recompute independant = 13302 (CPU 7200s = 10800, stockage 2 MiB-heures = 2, trafic 500 MiB = 2500). Digest non vide.
+
+### Commandes executees (09/12/2026, PowerShell, Qt/MinGW)
+```powershell
+$env:Path="C:\Qt\Tools\CMake_64\bin;C:\Qt\Tools\Ninja;C:\Qt\Tools\mingw1510_64\bin;C:\Qt\6.12.1\mingw_64\bin;"+$env:Path
+$env:CMAKE_PREFIX_PATH="C:/Qt/6.12.1/mingw_64;C:/Qt/Tools/mingw1510_64/opt"
+cmake -S . -B build-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug -DNIMBUS_BUILD_TESTS=ON -DNIMBUS_WERROR=ON
+cmake --build build-debug -j4
+ctest --test-dir build-debug --output-on-failure
+```
+Resultat reel : configuration OK, compilation **sans avertissement** (`NIMBUS_WERROR=ON`), **20/20 tests PASS** (19 existants + `f10.billing`).
+`f10.billing` (8 sous-tests Qt) : `recordAndQueryUsage`, `deduplicatesSamePeriod`, `rejectsInvalidUsage`, `tieredPricingIsIntegerAndTruncatedOncePerLine`, `invoiceAndIndependentRecomputeMatch`, `quotaHardAndSoft`, `renderPdfProducesFile`, `schedulerQuotaGateUsesRealBillingEngine` — tous PASS.
+
+### Limites / non fait
+- **Scene 9 (console/facture bout en bout)** : non cablee ici (console F12/API F7 = Nel). Le PDF est genere localement par `renderInvoicePdf()` et prouve par test (fichier cree, taille > 500 o). L'integration `ConsoleSnapshot`/bouton facture reste a faire avec Nel.
+- **Mesure periodique "live"** : le moteur expose `recordUsage`/`events` et le calcul sur fenetre ; le branchement d'un tick periodique depuis les controleurs F4/hotes n'est pas fait (necessite point d'integration coordonne avec la boucle de reconciliation). Les evenements sont persistes et requetables par periode.
+- **`IMeter::record` (void)** : avale l'erreur par contrainte d'interface ; `recordUsage()` retourne `Result<void>` pour le chemin sur.
+- **Quota "reseau/max_vms"** : dimensions stockees, mais `checkQuota` applique CPU/RAM/stockage + plafonds depense (dimensions pertinentes pour le scheduler F3). Extension VM/reseaux triviale mais non validee par un appelant reel.
+- **Sanitizers** : ASan/UBSan indisponibles sur la chaine MinGW/Qt 6.12.1 utilisee (link `-lasan/-lubsan` absent) — non executes, non revendiques.
+- **`docs/REQUIREMENTS.md`** non modifie (document partage/Nel).

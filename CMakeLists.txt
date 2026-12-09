@@ -27,7 +27,7 @@ if(NIMBUS_WERROR)
     add_compile_options(-Werror)
 endif()
 
-find_package(Qt6 REQUIRED COMPONENTS Core Widgets Network Sql Test)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Network Sql Test)
 find_package(OpenSSL REQUIRED)
 
 qt_standard_project_setup()

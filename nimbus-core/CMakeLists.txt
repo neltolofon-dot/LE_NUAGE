@@ -5,6 +5,7 @@ add_subdirectory(f1-resources)
 add_subdirectory(f2-networks)
 add_subdirectory(f3-scheduler)
 add_subdirectory(f4-controllers)
+add_subdirectory(f10-billing)
 add_subdirectory(f11-chaos)
 
 add_library(nimbus-core STATIC
@@ -20,6 +21,7 @@ target_link_libraries(nimbus-core PUBLIC
     nimbus-f2
     nimbus-f3
     nimbus-f4
+    nimbus-f10
     nimbus-f11
     Qt6::Core
     Qt6::Sql
