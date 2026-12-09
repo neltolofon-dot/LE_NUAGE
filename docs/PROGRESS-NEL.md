@@ -102,6 +102,16 @@ pas une preuve d'attaque. Les compteurs portent sur les événements d'audit, qu
 inclure intention et résultat d'un même appel.
 Import de profil/lanceur validés Linux/POSIX ; Windows et TSan non exécutés.
 
+### Coordination distante constatée en fin de lot
+
+`git ls-remote` puis `git fetch origin main` ont constaté que `main` distant
+avait avancé à `1e555e98648ddb5e5669c4af78e086a9db3f0481`
+(`Merge PR #1: Nimbus cloud engine (F1–F4, F11)`).
+Les sources de Steve sont maintenant disponibles sur ce commit ; elles n'ont
+pas été fusionnées ni revalidées dans cette branche. Le diff des contrats
+distants depuis le socle est vide. L'intégration de ce moteur reste une étape
+distincte : ne pas confondre disponibilité distante et moteur branché à l'API.
+
 ## F7 livré — bibliothèque et transport, intégrations encore explicites
 
 - Serveur réel QTcpServer/QTcpSocket sur loopback et client `IApiClient`.

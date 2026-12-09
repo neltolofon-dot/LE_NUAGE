@@ -113,6 +113,11 @@ le lancement interactif utilise la session graphique.
 
 ## Collaboration et documentation
 
-`main` porte le socle commun et est **publié et vérifié** (`git ls-remote origin` confirme `1ba85bd5fcbe07d498904d215e57f595ca220b38`). `feat/security-console` est créée depuis ce socle et publiée pour Nel ; `feat/cloud-engine` est réservée à Steve. Pas de force-push ni de `reset --hard`.
+Le socle historique est `1ba85bd5fcbe07d498904d215e57f595ca220b38`.
+Lors de la dernière vérification, `main` distant avait avancé à `1e555e9`
+(fusion de la PR moteur de Steve). Cette évolution a été récupérée pour
+inspection, **sans fusion dans `feat/security-console`** ; le moteur n'est donc
+pas encore relié à cet hôte API. Les contrats distants n'ont pas changé.
+`feat/cloud-engine` reste réservée à Steve. Pas de force-push ni de `reset --hard`.
 
 Lire [AGENTS.md](AGENTS.md), puis [exigences](docs/REQUIREMENTS.md), [architecture](docs/ARCHITECTURE.md), [contrats](docs/CONTRACTS.md), [bases](docs/DATABASE.md), [protocole](docs/PROTOCOL.md), [feuille de route](docs/ROADMAP.md), [contributions](docs/CONTRIBUTIONS.md) et [démonstration](docs/DEMONSTRATION.md). La source pédagogique et sa restriction de redistribution sont décrites dans [docs/SOURCE](docs/SOURCE/README.md).

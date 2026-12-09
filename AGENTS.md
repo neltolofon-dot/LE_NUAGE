@@ -38,4 +38,9 @@ local. En cas d'échec de validation ou de push, signaler le blocage sans préte
 
 `main` : socle commun publié et vérifié (`1ba85bd5fcbe07d498904d215e57f595ca220b38`). `feat/security-console` en est issue et est publiée ; Steve travaille sur `feat/cloud-engine`. Commits ciblés, revue et intégration explicites ; aucun force-push ou `reset --hard`. Ne jamais versionner secrets, token GitHub, bases personnelles ou PDF sans autorisation.
 
+Le SHA ci-dessus est celui du socle historique, pas une affirmation sur la tête
+actuelle de `main`. Fin F9 : `origin/main` est à `1e555e9` (PR moteur de Steve),
+récupéré sans fusion dans la branche sécurité. Vérifier les évolutions distantes
+et coordonner l'intégration avant de prétendre utiliser ce moteur.
+
 Rapporter exactement les commandes de validation, résultats et contrôles non exécutés. Les six tests du socle ne valident ni F1–F12 ni S1–S10. La validation finale de cette documentation appartient à l’orchestrateur.
