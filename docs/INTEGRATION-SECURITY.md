@@ -1,7 +1,9 @@
 # Points de coordination — sécurité et moteur
 
-Statut : propositions à coordonner avec Steve, pas des garanties implémentées.
-Les contrats publiés restent inchangés.
+Statut : la frontière API/audit décrite ci-dessous est implémentée et testée
+dans F7/F9 ; l'outbox moteur et les quotas restent à coordonner avec Steve.
+Il n'existe toujours pas de transaction distribuée. Les contrats publiés
+restent inchangés.
 
 ## Quotas avant placement
 
@@ -43,8 +45,8 @@ de la preuve correspondante.
 incertain, `2` = résultat connu mais audit de fin non confirmé, `1` = résultat
 confirmé et audit livré. Une reprise de `2` peut livrer la preuve puis restituer
 le résultat sans réexécuter ; une reprise de `0` reste bloquée. Le rejeu d'un
-événement d'audit peut produire plusieurs livraisons : F9 devra corréler et
-dédupliquer lorsque nécessaire. Aucune garantie « exactement une livraison »
+événement d'audit peut produire plusieurs livraisons : F9 conserve la même
+corrélation, sans déduplication globale des livraisons. Aucune garantie « exactement une livraison »
 n'est annoncée.
 
 Les requêtes signées et les événements d'audit n'ont pas la même projection :

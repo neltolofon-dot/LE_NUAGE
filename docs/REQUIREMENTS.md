@@ -1,8 +1,8 @@
 # Exigences et critères d’acceptation
 
 Source : cahier des charges, parties 4 et 6 (pages 8–12). Chaque ligne est obligatoire.
-La matrice initiale ci-dessous conserve les critères du socle ; pour F5, F7 et
-les aspects couverts de S1/S2/S3/S5/S7/S8, les suivis en fin de document remplacent le
+La matrice initiale ci-dessous conserve les critères du socle ; pour F5/F7/F9,
+l'aperçu F12 et les aspects couverts de S1/S2/S3/S5/S7/S8/S9, les suivis en fin de document remplacent le
 statut initial. Aucun test IAM ne valide le moteur cloud réel ni les scènes finales.
 
 ## Matrice fonctionnelle complète
@@ -76,3 +76,19 @@ CTest **11/11** (36,59 s), ASan avec détection des fuites **11/11** (69,03 s),
 codes de sortie 0 ; aucun avertissement détecté. S9 (chaîne/détection) et S10
 global ne sont pas revendiqués. Reprise d'idempotence : effet incertain bloqué,
 résultat connu avec audit en attente récupérable sans réexécution.
+
+## Suivi de livraison F9 et aperçu graphique
+
+| Exigence | Réalisation et preuve | Limites |
+|---|---|---|
+| F9 | Journal SQLite réel via `IAuditLog`, chaîne HMAC-SHA256 et tête signée incluant les alertes ; qui/quoi/origine réelle/date/résultat/politique/corrélation. Rafales, énumération, refus répétés, origines inhabituelles et rejeu ; détection locataire/origine multi-comptes, déduplication par fenêtre. Export CSV sûr et borné. | Clé externe nécessaire ; l'historique ne prouve pas sa propre fraîcheur après restauration d'une ancienne copie complète valide. |
+| S9 | Tests d'altération de champs, types SQLite, port, tête, alertes, suppression milieu/fin/tables ; première entrée fautive localisée, refus d'extension d'une chaîne compromise. Reprise avec clé correcte et refus avec clé incorrecte. | Pas d'immuabilité face à un acteur contrôlant stockage, clé et sauvegardes ; pas d'atomicité distribuée. |
+| S3/S8 — audit | Routes d'audit autorisées IAM et filtrées par contexte ; entrées, requêtes, tailles de sortie et CSV validés. Preuve de fin différée persistée et contrôlée avant livraison ; aucun secret/empreinte de secret dans le journal. | Les garanties du moteur de Steve restent à intégrer ; profil de lancement et import privé actuellement Linux/POSIX. |
+| F12 — aperçu uniquement | Console Qt avec état honnête des modules, connexion signée, lecture réelle du journal/anomalies via API dans des workers, secret masqué et erreurs sobres. | Arbre de ressources complet, QPainter, éditeur de politiques, simulateur intégré et tableau de bord complet non réalisés. |
+
+Validation finale commune : configuration Debug vierge en `-Werror`,
+CTest **13/13** (37,65 s), ASan avec détection des fuites **13/13** (72,98 s),
+codes de sortie 0, aucun avertissement détecté. L'hôte autonome a également été
+testé sur TCP : connexion 201, audit/CSV 200, moteur absent 503 ; le lanceur de
+console a été démarré sur la session graphique. TSan et soutenance complète
+non exécutés ; ne pas revendiquer S10 global.

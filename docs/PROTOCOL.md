@@ -92,6 +92,9 @@ reprise du moteur réel après destruction d'un processus.
 | `GET /resources` | `sessionToken` | Au plus 200 ressources, chacune autorisée avant retour |
 | `GET /resources/<id>` | `sessionToken` | Lecture filtrée par locataire, décision IAM sur les métadonnées réelles |
 | `POST /resources` | `sessionToken`, `idempotencyKey`, `kind`, `name`, `image`, `flavor`, `zone`, `cpuMilli`, `ramMiB`, `storageMiB` | IAM création et plafonds avant appel du moteur |
+| `GET /audit` | `sessionToken` requis ; `from`, `to`, `limit` optionnels | `nimbus:audit:read`, locataire issu de la session, au plus 200 lignes |
+| `GET /audit/anomalies` | mêmes filtres | Alertes du locataire authentifié uniquement |
+| `GET /audit.csv` | mêmes filtres | CSV protégé contre les formules, retour JSON `{"csv": "..."}` |
 
 Les créations exposées ici concernent VM (`VirtualMachine`), conteneurs simulés
 (`Container`) et volumes (`Volume`). Les autres routes et types sont refusés.
@@ -117,8 +120,22 @@ provoque un refus, pas une remise à zéro de l'anti-rejeu. Les réservations
 incertaines ne sont pas automatiquement recyclées ; voir
 `INTEGRATION-SECURITY.md`.
 
-`Server` reçoit des adaptateurs `ICloudEngine` et `IAuditLog`. Sans audit
-configuré, les opérations, y compris l'émission de session, refusent le succès.
-Sans moteur configuré, les routes de ressources sont indisponibles. L'hôte
-autonome fournit le transport mais attend ces intégrations : il ne démontre pas
-le moteur réel ou le journal chaîné F9.
+`Server` reçoit des adaptateurs `ICloudEngine` et `IAuditLog`. L'hôte autonome
+injecte désormais le véritable journal F9 et une clé d'audit indépendante via
+`NIMBUS_AUDIT_KEY_FILE`. Une clé incorrecte, un journal altéré ou une erreur de
+stockage refusent le succès ; le démarrage vérifie la chaîne. Le moteur réel
+reste à injecter : les routes de ressources restent indisponibles sans lui.
+
+La réponse `requestId` est l'identifiant public de corrélation à retrouver dans
+`AuditEvent::requestHash`. Il est dérivé d'un aléa public, pas d'un secret ou du
+message signé brut. Les requêtes répétées ont leur propre corrélation ; le
+résultat d'idempotence restitué conserve celle de sa création d'origine.
+L'événement de fin est sauvegardé intégralement dans `api_audit_delivery`, dans
+la transaction du résultat et de l'état 2, pour préserver date/politique/origine.
+Une ancienne réservation d'état 2 sans cette preuve n'est pas reconstituée
+arbitrairement : elle reste indisponible et nécessite une réconciliation.
+
+Les exports sont également bornés en octets : requête de journal 128 Kio
+côté journal, CSV 256 Kio, projection JSON API 512 Kio avant cadrage de 1 Mio.
+La vérification globale reste interne ; aucune route d'un locataire ne dévoile
+la position d'une ligne appartenant à un autre.

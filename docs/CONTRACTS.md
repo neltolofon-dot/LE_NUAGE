@@ -73,6 +73,12 @@ Référence : tous les en-têtes de `contracts/include/nimbus/contracts/`. Les i
 
 `IAuditLog` : `append` (échec fermé : échec de l’appel entier), `query`, `anomalies`, `verifyChain` (0 si valide, sinon premier lien fautif indexé à partir de 1).
 
+Implémentation F9 : `nimbus::core::audit::AuditLog`, sans modification de cette
+interface. La séquence/tête est attribuée par le journal, les alertes sont
+authentifiées et les requêtes/exportations sont bornées. `exportCsv` est une
+méthode supplémentaire de cette implémentation, pas une nouvelle méthode du
+contrat partagé. Voir `AUDIT.md` pour le modèle de menace et les limites.
+
 Précision F7 pour le consommateur API : puisque les paramètres signés peuvent
 contenir un jeton de session, `AuditEvent::requestHash` est calculé à partir
 d'une projection canonique **expurgée**, et non du message signé brut.

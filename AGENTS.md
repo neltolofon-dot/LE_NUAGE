@@ -2,7 +2,7 @@
 
 ## Vérité et reprise
 
-Le cahier des charges prime : voir `docs/SOURCE/README.md`. Lire les contrats avant toute intégration. La branche sécurité contient le socle, F5 et F7 ; leur état précis et leurs limites figurent dans `docs/PROGRESS-NEL.md`. Les autres fonctionnalités ne doivent pas être présumées livrées. **Interdiction de publier une fonctionnalité non implémentée comme terminée**, ou de présenter un test double comme preuve du moteur réel.
+Le cahier des charges prime : voir `docs/SOURCE/README.md`. Lire les contrats avant toute intégration. La branche sécurité contient le socle, F5/F7/F9 et un aperçu graphique connecté ; leur état précis et leurs limites figurent dans `docs/PROGRESS-NEL.md`. F12 complet et les autres fonctionnalités ne doivent pas être présumés livrés. **Interdiction de publier une fonctionnalité non implémentée comme terminée**, ou de présenter un test double comme preuve du moteur réel.
 
 À chaque reprise : lire ce fichier, `docs/ROADMAP.md`, les éventuels `docs/PROGRESS-*.md`, puis examiner la branche et les changements locaux. Si les notes de progression manquent, partir des sources et des résultats effectivement disponibles, sans inventer d’avancement. Consigner ensuite tâches, fichiers, commandes, résultats, limites et prochaine étape dans la note de progression du responsable. Ne jamais effacer le travail d’autrui.
 

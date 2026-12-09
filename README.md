@@ -2,7 +2,7 @@
 
 Plan de contrôle pédagogique d’Harmattan Cloud : ressources entièrement simulées, exécution locale et démonstration hors ligne. Aucun hyperviseur, conteneur réel ou service tiers n’est appelé.
 
-> **Phase B — IAM et API TCP.** Le socle est publié sur `main` (SHA `1ba85bd5fcbe07d498904d215e57f595ca220b38`). Sur `feat/security-console`, IAM et serveur/client TCP disposent d'implémentations et de tests réels. Consulter [IAM](docs/IAM.md), [protocole](docs/PROTOCOL.md) et [progression](docs/PROGRESS-NEL.md) pour les preuves et limites. L'hôte autonome n'intègre pas encore le moteur réel ni F9 : il refuse les succès nécessitant ces adaptateurs. Les tests avec doubles ne prouvent pas leur fonctionnement.
+> **IAM, API TCP et audit réel.** Le socle est publié sur `main` (SHA `1ba85bd5fcbe07d498904d215e57f595ca220b38`). Sur `feat/security-console`, F5/F7/F9 disposent d'implémentations et de tests réels. Une première console permet la connexion et la consultation de l'audit ; ce n'est pas F12 complet. Consulter [IAM](docs/IAM.md), [audit](docs/AUDIT.md), [protocole](docs/PROTOCOL.md) et [progression](docs/PROGRESS-NEL.md) pour les preuves et limites. Le moteur réel de Steve reste à intégrer ; aucun faux moteur n'est injecté dans l'hôte autonome.
 
 ## Dépendances
 
@@ -45,8 +45,28 @@ Lancement des composants, depuis la racine :
 ./build-debug/nimbus-console/nimbus-console
 ```
 
-`hotes`, `chacal` et la console sont encore des placeholders dans cette branche.
-La console nécessite une session graphique.
+`hotes` et `chacal` sont encore des placeholders dans cette branche. La console
+est un aperçu connecté à l'API, pas encore l'arbre/topologie/éditeur de F12.
+Elle nécessite une session graphique.
+
+### Voir l'avancement dans la console
+
+Depuis un terminal de la session graphique :
+
+```sh
+python3 scripts/run-preview.py
+```
+
+Le lanceur compile les deux exécutables, génère une fois des clés CSPRNG dans
+un profil privé hors dépôt (`~/.local/state/nimbus-preview` ou
+`$XDG_STATE_HOME/nimbus-preview`), provisionne un compte limité à la lecture de
+son audit, démarre l'API réelle puis ouvre la console. Cliquer **Se connecter** :
+le journal est chargé par TCP signé, sans accès direct à SQLite. Fermer la
+console arrête le serveur lancé par ce script. Les données restent dans le
+profil ; aucune clé existante n'est régénérée silencieusement.
+
+Le port par défaut est 4545 (`NIMBUS_PREVIEW_PORT` pour en choisir un autre).
+Le secret est masqué et n'est pas affiché dans le terminal ou dans le chat.
 
 Le serveur exige `NIMBUS_STATE_DIR` (dossier existant privé, mode 0700) et
 `NIMBUS_KEY_FILE` (fichier privé mode 0600, hors dépôt). Le fichier JSON contient
@@ -55,13 +75,20 @@ générés par CSPRNG, encodés en hexadécimal minuscule). Ne jamais commiter c
 fichier ni afficher sa clé. Le port se configure avec `NIMBUS_PORT` (4545 par
 défaut) ; écoute exclusivement sur `127.0.0.1`.
 
+L'hôte exige aussi `NIMBUS_AUDIT_KEY_FILE` : fichier indépendant mode 0600,
+détenu par le même utilisateur, contenant 32 octets aléatoires bruts ou leur
+encodage hexadécimal exact de 64 caractères, sans retour à la ligne. Cette clé
+ne doit être ni réutilisée comme clé de compte, ni remplacée pour masquer un
+journal corrompu.
+
 Le provisionnement local explicite `NIMBUS_BOOTSTRAP=1` crée un compte et affiche
 uniquement son identifiant public à reporter dans le fichier ; désactiver ensuite
-cette option. Les permissions applicatives sont provisionnées par IAM, jamais
-par une identité déclarée dans une requête client. L'hôte autonome n'injecte
-aucun faux moteur/audit : sans les adaptateurs réels, les opérations renvoient
-une indisponibilité, y compris la connexion sans audit. Les tests TCP injectent
-leurs doubles explicitement dans un thread serveur.
+cette option. Le nouveau compte local ne reçoit que `nimbus:audit:read` sur son
+locataire ; les autres permissions restent provisionnées par IAM, jamais par
+une identité déclarée dans une requête client. L'hôte autonome injecte le vrai
+journal F9 : la connexion et la lecture d'audit fonctionnent réellement, tandis
+que les ressources sont indisponibles sans moteur. Les tests TCP utilisent le
+vrai journal et un double de moteur explicitement identifié.
 
 Sanitizers, séparément avec un compilateur compatible :
 
@@ -79,6 +106,10 @@ Résultats réellement obtenus sur le socle : `cmake --preset asan` + build + `c
 Après F7 : **11/11 Debug** depuis un dossier vierge avec `NIMBUS_WERROR=ON`,
 et **11/11 ASan** avec détection des fuites ; sorties 0. Logs et limites dans
 `docs/PROGRESS-NEL.md`. TSan n'a toujours pas été exécuté.
+
+Après F9 et l'aperçu console : **13/13 Debug** en `-Werror` et **13/13 ASan**
+avec détection des fuites, sorties 0. Le test de console est exécuté hors écran ;
+le lancement interactif utilise la session graphique.
 
 ## Collaboration et documentation
 

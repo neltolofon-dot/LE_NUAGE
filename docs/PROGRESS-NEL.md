@@ -3,8 +3,8 @@
 ## État courant
 
 - **Branche** : `feat/security-console` exclusivement.
-- **Dernier commit métier publié** : `5217ede39ded443f7ed247214a6bd3a4345363d4`
-  (`feat(api): secure loopback TCP with IAM authentication and durable replay protection`).
+- **Dernier commit métier publié** : `a2e2a847bd655ca2379f6d7c486f8c1650779b07`
+  (`feat(console): add signed API audit preview and private local launcher`).
   Push réussi et SHA vérifié via `git ls-remote origin refs/heads/feat/security-console`.
   La note de livraison est dans le commit documentaire suivant ; `git log -1`
   donne son SHA sans référence circulaire.
@@ -12,6 +12,95 @@
   Validation finale après revue et corrections : Debug 9/9, ASan 9/9,
   compilations et tests avec codes de sortie 0, aucun avertissement détecté.
 - **Responsabilités** : F5, F6, F7, F8, F9, F10, F12, Chacal, architecture, documentation, intégration.
+
+## F9 livré et premier aperçu graphique
+
+### Commits publiés et vérifiés
+
+- `c2ceb7c405bac1d302f510ddb0974e839be3ae3a` : journal SQLite chaîné réel,
+  anomalies et CSV.
+- `e958e2f38a1c7170b0bfdc022ad48678593957e8` : audit réel dans l'API autonome,
+  corrélation et routes locataire, reprise de livraison immuable.
+- `a2e2a847bd655ca2379f6d7c486f8c1650779b07` : aperçu console relié à l'API
+  et lanceur privé. F12 complet n'est pas terminé.
+
+### Réalisé
+
+Journal HMAC-SHA256 avec clé indépendante externe, encodage non ambigu des
+champs, tête authentifiée incluant les alertes. Modification/suppression
+localisée, clé incorrecte et stockage corrompu refusés sans remise à zéro.
+Une date d'événement ancienne est acceptée pour livrer une preuve différée ;
+l'ordre de chaîne est la séquence. Dates négatives/futures refusées.
+
+Détection locataire/origine multi-comptes : rafales, énumération, refus,
+origine inhabituelle et rejeu ; alertes persistantes et dédupliquées par fenêtre.
+CSV protégé même contre préfixes d'espaces/Unicode ; sorties bornées.
+Routes GET `/audit`, `/audit/anomalies`, `/audit.csv` avec IAM
+`nimbus:audit:read`, sans locataire déclaré par le client.
+
+L'hôte fournit le vrai journal, accepte la connexion réelle et provisionne
+localement un lecteur d'audit limité à son locataire. Le moteur cloud est
+toujours absent de l'hôte (503), jamais remplacé par un faux moteur.
+Le journal réel est aussi utilisé dans les tests TCP ; la panne d'audit est
+injectée par une enveloppe de test explicite.
+
+Console : connexion HMAC et journal/anomalies via `IApiClient`, traitement réseau
+hors fil GUI, import privé de profil et statut honnête de F12. Aucun accès DB
+de la console. Secret masqué, ni clé ni jeton dans les préférences.
+
+### Fichiers
+
+`nimbus-core/{include/nimbus/core/audit,src/audit}/`, `test_audit.cpp`,
+`nimbus-core/CMakeLists.txt`, `database/schema/{audit_001,api_001}.sql`,
+`nimbus-api/{src/Server.cpp,src/main.cpp,tests/test_tcp.cpp}`,
+`nimbus-console/**`, `scripts/run-preview.py`, documentation.
+Contrats communs et fichiers de Steve inchangés.
+
+### Vérifications finales réellement exécutées
+
+```sh
+cmake -S . -B build-f9-debug -DCMAKE_BUILD_TYPE=Debug -DNIMBUS_WERROR=ON
+cmake --build build-f9-debug -j4
+QT_QPA_PLATFORM=offscreen ctest --test-dir build-f9-debug --output-on-failure
+cmake --preset asan
+cmake --build --preset asan -j4
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 QT_QPA_PLATFORM=offscreen ctest --preset asan --output-on-failure
+```
+
+Configuration/compilations sorties 0, aucun avertissement détecté.
+**13/13 Debug** (37,65 s), **13/13 ASan** (72,98 s), sorties 0.
+Logs : `/tmp/opencode/f9-final-{config,build,ctest,asan-config,asan-build,asan-test}.log`.
+Tests ciblés préalables : `core.audit` 1/1, API 3/3 et console 1/1.
+Les premières erreurs d'intégration et de sélecteurs de tests ont été corrigées,
+pas présentées comme des succès.
+
+Couverture supplémentaire : coercitions/types SQLite et port altérés, tête ou
+tables supprimées, alertes altérées, clés incorrectes, origine inhabituelle,
+fenêtres/seuils multi-comptes, requêtes/CSV trop grands, formules CSV, livraison
+différée après événement plus récent, preuve sauvegardée avec acteur corrompu
+refusée sans nouvel effet moteur. Corrélation, politique et origine TCP réelle
+vérifiées ; aucune clé/jeton ou leur empreinte brute dans les bases d'audit/API.
+
+Test autonome réel : provisionnement sortie 0, connexion 201, audit corrélé et
+CSV 200, ressources 503 sans moteur. Clés temporaires supprimées.
+Lanceur `python3 scripts/run-preview.py` démarré dans la session graphique ;
+son API a également répondu 201 à une connexion signée de vérification.
+Le profil réel de l'aperçu reste hors dépôt dans le dossier privé
+`$XDG_STATE_HOME/nimbus-preview` ou `~/.local/state/nimbus-preview`.
+Fermer la console arrête le serveur de ce lanceur.
+
+### Limites
+
+Une ancienne copie complète valide reste indétectable sans ancre externe de
+fraîcheur ; aucune immuabilité absolue n'est revendiquée. Aucune atomicité
+inter-bases, aucune livraison d'audit exactement une fois : les doublons
+conservent la corrélation. L'effet d'état 0 reste en quarantaine ; un ancien
+état 2 F7 dépourvu de preuve sauvegardée ne peut être reconstitué arbitrairement.
+Seuils par défaut : fenêtre 60 s, rafale 100 événements, énumération/refus 10,
+rejeu 1 ; plafond journal 100000, alertes 10000. Ce sont des règles de détection,
+pas une preuve d'attaque. Les compteurs portent sur les événements d'audit, qui peuvent
+inclure intention et résultat d'un même appel.
+Import de profil/lanceur validés Linux/POSIX ; Windows et TSan non exécutés.
 
 ## F7 livré — bibliothèque et transport, intégrations encore explicites
 
@@ -80,8 +169,8 @@ Régression réellement exécutée :
 `QT_QPA_PLATFORM=offscreen ctest --test-dir build-debug -R '^core\.iam_sessions$' --output-on-failure`
 (sortie 0, 1/1, 36,34 s). Plus de 5000 résolutions et plus de 5000 sessions,
 révocation et non-réactivation des handles évincés. Logs
-`/tmp/opencode/iam-recycle-{build,ctest}.log`. Les autres tests et ASan du lot F7
-réseau restent à exécuter après stabilisation des sources.
+`/tmp/opencode/iam-recycle-{build,ctest}.log`. Ces vérifications préparatoires
+ont été complétées ensuite par les validations finales F7 puis F9 ci-dessus.
 
 ## Tâches terminées (socle, Phase A)
 
@@ -132,11 +221,10 @@ politiques refusée par défaut.
 
 - Le push du socle a réussi ; l'authentification GitHub CLI était disponible
   lors de la publication.
-- F5/F7 existent. `hotes`, `chacal` et la console restent des placeholders dans
-  cette branche ; le moteur de Steve n'est pas intégré.
-- L'hôte API autonome n'injecte ni moteur réel ni audit F9 : il écoute réellement
-  mais refuse les opérations correspondantes (503), y compris la connexion
-  tant que l'audit est absent. Les tests injectent leurs adaptateurs.
+- F5/F7/F9 existent. `hotes` et `chacal` restent des placeholders dans cette
+  branche ; l'aperçu console ne termine pas F12. Le moteur de Steve n'est pas intégré.
+- L'hôte API autonome injecte le journal F9 réel et permet la connexion/lecture
+  d'audit ; les routes de ressources restent indisponibles sans moteur.
 - Sessions initiales hors réseau : provisionnement de confiance seulement ;
   `sealBootstrap()` avant tout client. L'émission TCP F7 est distincte et exige
   la signature de la clé configurée pour le compte ; elle ne prouve pas MFA.
@@ -161,8 +249,8 @@ politiques refusée par défaut.
 
 ## Prochaine action précise
 
-Arrêt après F7 conformément à la mission. Prochaine étape : F9, journal chaîné
-persistant, détection d'anomalies et CSV sûr. Injecter le véritable adaptateur
-`IAuditLog`, enrichir la corrélation des intentions/résultats et la politique
-appliquée sans journaliser de secret. Coordonner l'outbox moteur et les quotas
-pré-placement avec Steve selon `INTEGRATION-SECURITY.md`. Ne pas fusionner main.
+Prochaine étape : F8, coffre versionné par locataire avec AES-256-GCM et
+enveloppe de clés, rotation, contrôles IAM et lectures journalisées sans valeur.
+Ne jamais persister clé maître/secret dans le code, les journaux ou les profils
+graphiques. Conserver la coordination outbox/quota avec Steve.
+F12 complet et sept scènes restent à réaliser ; ne pas fusionner main.

@@ -1,6 +1,6 @@
 # Persistance SQLite — schéma prévu
 
-**État : IAM et base API implémentés ; autres bases à réaliser.** F5 utilise `IamStore` et le
+**État : IAM, API et audit implémentés ; autres bases à réaliser.** F5 utilise `IamStore` et le
 schéma dédié `database/schema/iam_001.sql`, miroir du schéma exécutable dans
 `IamStore.cpp`. Les tests créent de vraies bases temporaires, les ferment et les
 rouvrent. Le grand schéma initial `001_initial.sql` reste une spécification du
@@ -23,6 +23,22 @@ Les clés de signature et jetons de session ne sont pas persistés dans cette
 base. États : 0 incertain, 2 résultat connu/audit en attente, 1 terminé/audité.
 Ne pas supprimer une réservation incertaine pour permettre une nouvelle
 tentative. Voir `INTEGRATION-SECURITY.md` pour les limites inter-bases.
+
+F9 utilise `database/schema/audit_001.sql` : `audit_events` contient la chaîne,
+`audit_head` la tête authentifiée et `audit_anomalies` les alertes. Le condensat
+de ces alertes est inclus dans la tête signée ; les origines de référence sont
+dérivées des événements vérifiés, pas d'une table auxiliaire non authentifiée.
+La clé HMAC reste externe, distincte de celle des comptes. Ajout de l'événement,
+détection et mise à jour de tête sont dans une transaction locale.
+Le provisionnement n'initialise que les chemins neufs ; un fichier existant
+dont les tables ont été supprimées est refusé. Une ancienne copie complète
+valide reste indétectable sans ancre de fraîcheur externe.
+
+F9 ajoute sans effacer les données F7 `api_audit_meta` et
+`api_audit_delivery`. La preuve de fin expurgée est persistée dans la même
+transaction que le résultat et l'état 2. Une reprise conserve ses champs
+originaux ; une preuve corrompue ou incompatible avec l'acteur/résultat est
+refusée. Les nouvelles tentatives sont réautorisées séparément.
 
 ## Répartition et schéma logique
 
