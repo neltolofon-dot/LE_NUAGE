@@ -1,0 +1,47 @@
+# Build directories and generated files
+build/
+build-*/
+out/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+compile_commands.json
+CTestTestfile.cmake
+Testing/
+Makefile
+*.o
+*.a
+*.so
+moc_*.cpp
+moc_*.h
+qrc_*.cpp
+ui_*.h
+*_autogen/
+
+# Local data and secrets — never commit
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+*.db
+*.key
+*.pem
+*.p12
+secrets/
+data/
+.env
+.env.*
+
+# Generated invoices and reports
+*.pdf
+!docs/SOURCE/*.pdf
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Local dependency prefix (installed outside the repo)
+.nimbus-deps/
