@@ -4,7 +4,7 @@
 
 - **Branche** : `feat/cloud-engine`, créée depuis le socle (`main`).
 - **Responsabilités** : F1, F2, F3, F4, F11 et simulateur `hotes`.
-- **Dernière validation** : build Ninja Debug + `ctest` → **15/15 tests passent**.
+- **Dernière validation** : build Ninja Debug + `ctest` → **18/18 tests passent**.
 
 ## Ce qui est terminé
 
@@ -78,6 +78,41 @@
   préemption autorisée ou non, priorité égale, victimes trop petites, réordonnancement par
   priorité, reprise avec préemption et métriques.
 
+### F4 — Réconciliation et déploiements (terminé)
+
+- `nimbus/f4/Reconciler.*` : comparaison pure et déterministe de l'état désiré (nombre
+  d'instances, état) et des réplicas observés ; produit un écart explicite (à créer, à
+  supprimer, à remplacer) et une explication française. Les réplicas en création occupent
+  déjà leur place, donc un tick répété ne duplique rien ; un déploiement convergé renvoie un
+  écart vide.
+- `nimbus/f4/Autoscaler.*` : charge simulée entière en pourcentage, bande morte entre seuils
+  bas et haut (hystérésis), refroidissement global par `Tick`, pas de montée/descente
+  configurables, bornes min/max respectées, explication de chaque décision (y compris « aucune
+  action » et « refroidissement en cours »).
+- `nimbus/f4/DeploymentController.*` : boucle idempotente `reconcile()` sur l'horloge simulée.
+  - `snapshot()` expose à la console (F12) l'état désiré et observé, la phase
+    (`Converged`, `Scaling`, `Recovering`, `RollingOut`, `RollingBack`, `Stopped`, `Absent`),
+    la révision courante et cible, l'avancement des vagues, les compteurs (réconciliations,
+    sondes de santé, créations, suppressions, remplacements, montées en charge, rollbacks) et
+    le taux de convergence.
+  - Remplacement des instances perdues (`markReplicaLost`) ou en échec de santé
+    (`markReplicaUnhealthy`), maintien du nombre désiré, arrêt/absence supprimant tout.
+  - Mise à jour progressive par vagues avec surplus temporaire : une vague est créée, doit
+    devenir `Running` et saine avant que le même nombre d'anciennes instances soit supprimé ;
+    toute instance cible perdue ou en échec, ou une vague hors délai, déclenche le retour
+    arrière automatique vers la révision précédente (`rollout.failed` puis
+    `rollback.completed`). Un arrêt pendant la mise à jour l'annule de la même façon.
+  - Tous les événements sont des `contracts::SimulationEvent` (`deployment.replica.created`,
+    `.running`, `.lost`, `.unhealthy`, `.recovered`, `.deleted`, `deployment.autoscaled`,
+    `deployment.rollout.started`, `.wave`, `.completed`, `deployment.rollout.failed`,
+    `deployment.rollback.completed`, `deployment.converged`), avec `sequence` strictement
+    croissante et `at` issu de l'horloge injectée. Aucun appel réseau, aucune lecture d'horloge
+    système.
+- Tests : `f4.reconciler` (14), `f4.autoscaler` (11), `f4.deployment` (18) couvrent la
+  convergence depuis zéro, l'idempotence de ticks répétés, les pertes et échecs répétés,
+  l'hystérésis, le refroidissement, les bornes, les vagues, le rollback sur réplica malsain ou
+  perdu, l'arrêt pendant une mise à jour, les commandes invalides et les métriques de console.
+
 ### F11 — Pannes et chaos (terminé)
 
 Générateur déterministe d'événements (pannes d'hôte/zone, latence, perte) reproductible par
@@ -85,12 +120,10 @@ graine, chaque panne suivie d'une réparation.
 
 ## Ce qui reste
 
-- **F4 — Réconciliation** : contrôleurs d'écart, déploiements maintenus en vie,
-  autoscaling avec hystérésis/refroidissement, mise à jour progressive avec retour arrière.
-  Non implémenté ; `f4-controllers/` ne contient qu'un README.
 - **Simulateur `hotes`** : `hotes/src/main.cpp` est encore un placeholder.
 - Console (F12) et API (F7) appartiennent à Nel ; `ICloudEngine` n'est pas encore branché
-  sur `ResourceStore`.
+  sur `ResourceStore` ni sur les contrôleurs F4. `DeploymentController::snapshot()` fournit
+  les valeurs à publier, mais la conversion vers `ConsoleSnapshot` reste à faire avec Nel.
 
 ## Commandes de validation
 
@@ -100,9 +133,10 @@ cmake --build build-debug -j4
 ctest --test-dir build-debug --output-on-failure
 ```
 
-Résultat : compilation sans avertissement, 15/15 tests (`contracts`, `core`, `f1.resources`,
+Résultat : compilation sans avertissement, 18/18 tests (`contracts`, `core`, `f1.resources`,
 `f1.store`, `f2.cidr`, `f2.ipam`, `f2.pairing`, `f2.security_group`, `f3.strategies`,
-`f3.scheduler`, `f11.chaos_generator`, `api`, `integration.smoke`).
+`f3.scheduler`, `f4.autoscaler`, `f4.deployment`, `f4.reconciler`, `f11.chaos_generator`,
+`api`, `integration.smoke`).
 
 ## Limites connues
 
