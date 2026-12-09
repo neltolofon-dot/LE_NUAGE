@@ -2,6 +2,11 @@
 # and are added here by Steve when his branch is merged; do not edit his files.
 add_library(nimbus-core STATIC
     src/core_version.cpp
+    src/iam/SecureToken.cpp
+    src/iam/IamStore.cpp
+    src/iam/PolicyJson.cpp
+    src/iam/PolicyEngine.cpp
+    src/iam/IamService.cpp
 )
 
 target_include_directories(nimbus-core PUBLIC
@@ -14,4 +19,11 @@ if(NIMBUS_BUILD_TESTS)
     add_executable(test-core tests/test_core_smoke.cpp)
     target_link_libraries(test-core PRIVATE nimbus-core Qt6::Test)
     add_test(NAME core.unit COMMAND test-core)
+
+    foreach(test_name IN ITEMS iam_policy iam_persistence iam_sessions)
+        set(target test-core-${test_name})
+        add_executable(${target} tests/test_${test_name}.cpp)
+        target_link_libraries(${target} PRIVATE nimbus-core Qt6::Test Qt6::Sql)
+        add_test(NAME core.${test_name} COMMAND ${target})
+    endforeach()
 endif()
