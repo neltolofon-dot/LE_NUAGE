@@ -24,7 +24,7 @@ source scripts/env.sh
 
 Le script télécharge Qt et CMake dans un préfixe temporaire et crée des liens vers les bibliothèques d’exécution déjà présentes. Il ne remplace pas une installation système et n’installe pas toutes les dépendances transitives d’une Debian vierge. Adapter les préfixes via `NIMBUS_DEPS_PREFIX`, `NIMBUS_DEPS_WORK`, `NIMBUS_CMAKE_VENV` et l’architecture via `ARCH`. Avec `sudo`, l’équivalent durable est `sudo apt install build-essential cmake qt6-base-dev libssl-dev`.
 
-Sous Windows, préparer un environnement MSYS2 MinGW-w64 cohérent : GCC, Make, CMake, Qt6 et OpenSSL de même architecture. Les presets actuels utilisent **Unix Makefiles**, pas Visual Studio ; les commandes suivantes s’exécutent dans le shell de cet environnement. Cette voie Windows reste à vérifier sur la machine cible ; ne pas mélanger les ABI MSVC et MinGW.
+Sous Windows, utiliser un environnement MinGW-w64 cohérent : GCC, CMake, Ninja, Qt6 et OpenSSL de même architecture, sans mélange d’ABI MSVC et MinGW. La voie Windows est désormais vérifiée (Qt 6.12.1 MinGW, GCC 15.1, 30/30 tests) et documentée pas à pas dans [docs/INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md). Utiliser le preset `windows-debug` (Ninja + `g++`) : le preset Linux `debug` s’appuie sur **Unix Makefiles** et échoue sous Windows. Les exécutables Windows sont produits à la racine du dossier de build, à côté des DLL Qt.
 
 ## Construire depuis un dossier vierge
 

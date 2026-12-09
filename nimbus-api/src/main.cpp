@@ -7,7 +7,42 @@
 #include <QFileInfo>
 #include <QTextStream>
 #include <QTimer>
+
+#ifdef Q_OS_WIN
+namespace {
+// Qt exposes only the read-only attribute on Windows, never the NTFS ACL, so POSIX
+// owner id and 0600 mode bits cannot be compared. The private state-directory ACL
+// provisioned by the operator is the trust boundary on this platform.
+bool privateEntry(const QFileInfo& info, bool directory) {
+    return directory ? (info.isDir() && !info.isSymLink())
+                     : (info.isFile() && !info.isSymLink() && info.size() <= 4096);
+}
+bool privateAuditKey(const QFileInfo& audit, const QFileInfo& credential) {
+    Q_UNUSED(credential);
+    return audit.isFile() && !audit.isSymLink() && audit.size() <= 64;
+}
+}  // namespace
+#else
 #include <unistd.h>
+namespace {
+const auto forbidden = QFile::ReadGroup | QFile::WriteGroup | QFile::ExeGroup |
+                       QFile::ReadOther | QFile::WriteOther | QFile::ExeOther;
+bool privateEntry(const QFileInfo& info, bool directory) {
+    return (directory ? info.isDir() : info.isFile()) && !info.isSymLink() &&
+           info.ownerId() == getuid() && !(info.permissions() & forbidden) &&
+           (directory || ((info.permissions() & QFile::ReadOwner) &&
+                          (info.permissions() & QFile::WriteOwner)));
+}
+bool privateAuditKey(const QFileInfo& audit, const QFileInfo& credential) {
+    return audit.isFile() && !audit.isSymLink() &&
+           audit.ownerId() == credential.ownerId() &&
+           !(audit.permissions() & forbidden) &&
+           (audit.permissions() & QFile::ReadOwner) &&
+           (audit.permissions() & QFile::WriteOwner) &&
+           !(audit.permissions() & QFile::ExeOwner);
+}
+}  // namespace
+#endif
 
 // Standalone host deliberately has neither a fake cloud engine nor a fake audit.
 // Embed Server with real ICloudEngine/IAuditLog adapters to enable business effects.
@@ -23,12 +58,7 @@ int main(int argc,char** argv) {
         return 2;
     }
     const QFileInfo dir(state), info(config);
-    const auto forbidden=QFile::ReadGroup|QFile::WriteGroup|QFile::ExeGroup|
-                         QFile::ReadOther|QFile::WriteOther|QFile::ExeOther;
-    if(dir.ownerId()!=getuid() || info.ownerId()!=getuid() ||
-       !dir.isDir() || dir.isSymLink() || (dir.permissions()&forbidden) ||
-       !info.isFile() || info.isSymLink() || (info.permissions()&forbidden) ||
-       !(info.permissions()&QFile::ReadOwner) || !(info.permissions()&QFile::WriteOwner)) {
+    if(!privateEntry(dir,true) || !privateEntry(info,false)) {
         err<<"State directory and credential file require private owner-only permissions.\n"; return 2;
     }
     QFile file(config);
@@ -46,11 +76,7 @@ int main(int argc,char** argv) {
         err<<"Invalid credential configuration.\n"; return 2;
     }
     const QFileInfo auditInfo(auditConfig);
-    if(!auditInfo.isFile() || auditInfo.isSymLink() ||
-       auditInfo.ownerId()!=info.ownerId() || (auditInfo.permissions()&forbidden) ||
-       !(auditInfo.permissions()&QFile::ReadOwner) ||
-       !(auditInfo.permissions()&QFile::WriteOwner) ||
-       (auditInfo.permissions()&QFile::ExeOwner)) {
+    if(!privateAuditKey(auditInfo,info)) {
         err<<"Audit key requires an independent private 0600 regular file.\n"; return 2;
     }
     QFile auditFile(auditConfig);

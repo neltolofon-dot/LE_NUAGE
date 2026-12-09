@@ -1,5 +1,51 @@
 # Progression — EDJROSSE Steve
 
+## Vérification QA Windows — branche `feat/quality-assurance`
+
+Branche créée depuis `8d670be6e129fa401748e1cf2cfb093da38b66a4`
+(`feat/security-console`). Mission : portabilité Windows du projet complet,
+sans modifier la sécurité, l'API ni l'interface graphique de Nel (seuls des
+gardes de compilation/portabilité ont été ajoutés, à relire par Nel).
+
+- **Environnement** : Windows 11, Qt 6.12.1 MinGW 64 bits, GCC 15.1.0, CMake
+  3.30.5, Ninja 1.12.1, OpenSSL 3.4.1 fourni par Qt.
+- **Compilation** : deux dossiers vierges indépendants (Ninja manuel et preset
+  `windows-debug`) ; 209 cibles, **zéro avertissement** avec `NIMBUS_WERROR=ON`.
+- **Tests** : `ctest` → **30/30** dans les deux dossiers (≈ 66 s), y compris
+  `core.iam_persistence`, `core.audit`, `f1.store`, `api.tcp`,
+  `console.preview`, `hotes.scenes`, `chacal.scenarios`, `integration.smoke`.
+- **Scènes `hotes`** : `--scene all --seed 20261209` → 4 scènes, 0 échec
+  (34/27/23/14 contrôles). Deux exécutions même graine : sorties identiques ;
+  graine 7 : sortie différente. Entrées invalides (`--scene 99`, `--seed abc`,
+  `--wat`) : code 2 et message explicite.
+- **Persistance** : vrai serveur API sur SQLite réel ; bootstrap, puis deux
+  redémarrages dans de nouveaux processus retrouvent le compte IAM, vérifient
+  la chaîne d'audit et recréent `api.sqlite`. Acteur inconnu, clé d'audit
+  réutilisée et variables absentes refusés (code 2).
+- **Correctifs de portabilité** :
+  - `nimbus-api/src/main.cpp` : contrôles de propriété/mode POSIX isolés dans
+    une branche `Q_OS_WIN` (fichier régulier, non lien, taille bornée), chemin
+    Linux inchangé ; `getuid` n'existe pas sous MinGW.
+  - `nimbus-console/src/main.cpp` : lecture des identifiants via `QFile` sous
+    Windows (`open`/`O_CLOEXEC`/`geteuid` absents), validation JSON inchangée.
+  - `nimbus-console/src/ResourceModel.cpp` : `invalidateFilter()` déprécié par
+    Qt 6.12 et bloquant en `-Werror` ; bascule conditionnelle vers
+    `beginFilterChange`/`endFilterChange` (Qt ≥ 6.9).
+  - `CMakePresets.json` : ajout du preset `windows-debug` (Ninja, `g++`), car
+    `Unix Makefiles` ne trouve pas `CMAKE_MAKE_PROGRAM` sous Windows.
+  - `scripts/run-preview.py` : profil `%LOCALAPPDATA%`, chemins `.exe` à la
+    racine du build, vérification de profil sans `uid`/mode POSIX, configuration
+    Ninja/MinGW sur un dossier neuf.
+  - `scripts/build-windows.ps1` : build/test/scènes en une commande.
+  - `docs/INSTALL-WINDOWS.md` : guide reproductible et matrice des différences.
+- **Limites** : la console interactive (clics, rendu) n'a pas été validée
+  visuellement ; ASan/UBSan/TSan restent indisponibles sous MinGW et ne sont
+  donc pas revendiqués ; sous Windows, l'ACL NTFS n'est pas vérifiée par Qt
+  (le dossier d'état privé reste la frontière de confiance, voir le guide).
+- **Prochaine action** : revue par Nel des gardes de portabilité dans ses
+  fichiers, puis validation visuelle de l'aperçu console dans une session
+  graphique.
+
 ## État courant
 
 - **Branche** : `feat/cloud-engine`, créée depuis le socle (`main`).

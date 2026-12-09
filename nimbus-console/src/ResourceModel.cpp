@@ -36,8 +36,24 @@ void ResourceModel::setRows(QVector<ResourceRow> rows) {
 ResourceFilter::ResourceFilter(QObject* parent) : QSortFilterProxyModel(parent) {
     setFilterCaseSensitivity(Qt::CaseInsensitive);
 }
-void ResourceFilter::setStateFilter(QString state) { state_ = std::move(state); invalidateFilter(); }
-void ResourceFilter::setTextFilter(QString text) { text_ = std::move(text); invalidateFilter(); }
+void ResourceFilter::setStateFilter(QString state) {
+    state_ = std::move(state);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+    beginFilterChange();
+    endFilterChange();
+#else
+    invalidateFilter();
+#endif
+}
+void ResourceFilter::setTextFilter(QString text) {
+    text_ = std::move(text);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+    beginFilterChange();
+    endFilterChange();
+#else
+    invalidateFilter();
+#endif
+}
 bool ResourceFilter::filterAcceptsRow(int row, const QModelIndex& parent) const {
     const auto* m = qobject_cast<const ResourceModel*>(sourceModel());
     if (!m || row < 0 || row >= m->rowCount(parent)) return false;
