@@ -13,7 +13,7 @@ Le cahier des charges prévoit trois étudiants ; seuls ces deux responsables so
 
 ## Branches et intégration
 
-- `main` : socle commun stable ; **push en attente d’un token GitHub**, pas encore annoncé comme effectué.
+- `main` : socle commun stable, **publié et vérifié** (`1ba85bd5fcbe07d498904d215e57f595ca220b38`).
 - `feat/security-console` : sera créée depuis le socle pour Nel.
 - `feat/cloud-engine` : branche de Steve pour moteur et hôtes.
 

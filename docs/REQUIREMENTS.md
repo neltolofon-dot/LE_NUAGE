@@ -1,6 +1,9 @@
 # Exigences et critères d’acceptation
 
-Source : cahier des charges, parties 4 et 6 (pages 8–12). Chaque ligne est obligatoire ; tous les statuts métier sont **non implémenté**. Les critères ci-dessous sont des preuves à produire, pas des résultats obtenus.
+Source : cahier des charges, parties 4 et 6 (pages 8–12). Chaque ligne est obligatoire.
+La matrice initiale ci-dessous conserve les critères du socle ; pour F5, S2, S5 et
+les aspects IAM de S3/S8, le suivi de livraison en fin de document remplace le
+statut initial. Aucun test IAM ne valide le moteur cloud réel ni les scènes finales.
 
 ## Matrice fonctionnelle complète
 
@@ -45,3 +48,15 @@ Boucle réactive, signaux personnalisés et connexions avec contexte ; QMainWind
 Tout est fictif, local, sans Internet pendant la démonstration ; aucune commande système pour simuler les ressources. Entrées hostiles, secrets jamais en clair, déterminisme par graine et argent entier. Chaque membre doit comprendre l’ensemble ; le PDF prévoit trois étudiants, tandis que la répartition locale actuellement connue nomme Nel et Steve seulement : compléter l’identité/contribution du troisième dans le rapport sans l’inventer.
 
 Rendre rapport papier relié, PowerPoint, dépôt Git avec historique et archive reproductible ; sept scènes séparables et enchaînables. Rapport : garde (trois noms, année 2026–2027), résumé/table, besoin, architecture/classes/séquences/base, formats/protocoles, réalisation, menaces/preuves S1–S10/limites, tests/performances, installation/versions, contributions, conclusion, annexes/sources/licences. Oral 10 min, simulation 20 min, questions 15 min. Prévoir deux machines ou secours rejouable hors réseau. Citer les reprises et déclarer les outils d’aide ; aucune cible réelle.
+
+## Suivi de livraison IAM — remplace les statuts initiaux concernés
+
+| Exigence | Réalisation / preuve | Périmètre restant |
+|---|---|---|
+| F5 | IAM QtSql, utilisateurs/groupes/rôles et associations persistants ; validation JSON, jokers contrôlés, conditions origine/temps/étiquette/MFA, priorité Deny, plafonds utilisateur/rôle, délégations révocables, simulateurs. Tests réels `core.iam_policy`, `core.iam_persistence`, `core.iam_sessions`. | Provisionnement local, pas encore de routes TCP. Simulation sans MFA/origine explicites : hypothèse restrictive annoncée. Plafond financier non nul : refus conservateur, pas encore de mesure F10. |
+| S2 | Tests de priorité Deny, refus implicite, allow, motifs invalides, conditions et bornes CPU/RAM/stockage/utilisateur. | Intégration API et scénarios de soutenance. |
+| S5 | Jetons opaques CSPRNG, empreintes en SQLite ; expiration, révocation immédiate et rôle assumé borné. Les champs de contexte altérés ne peuvent accroître les droits. | Émission après authentification signée dans F7 ; l'émission actuelle est du provisionnement local de confiance. |
+| S3 — IAM seulement | Associations et pièces jointes de politiques filtrées par locataire ; identité issue de la session authentifiée, tests de refus inter-locataires. | Recherches des ressources réelles et erreurs réseau uniformes avec Steve/F7. |
+| S8 — politiques seulement | JSON borné, champs/types/conditions invalides rejetés ; corruption de politique persistée : refus par défaut. | Trames TCP, plans CIDR moteur, limites de débit et autres fichiers. |
+
+Commandes, résultats exacts et limites de validation : [PROGRESS-NEL.md](PROGRESS-NEL.md).

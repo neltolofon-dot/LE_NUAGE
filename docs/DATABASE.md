@@ -1,6 +1,18 @@
 # Persistance SQLite — schéma prévu
 
-**Spécification non implémentée.** Aucun schéma métier ni migration exécutée n’est revendiqué. Utiliser QtSql, requêtes préparées et paramètres liés ; ne jamais concaténer une entrée client dans SQL. Activer les clés étrangères, WAL, délai d’attente borné et transactions courtes. Un seul writer sérialisé par base ; chaque connexion reste dans son thread.
+**État : IAM implémenté ; autres bases à réaliser.** F5 utilise `IamStore` et le
+schéma dédié `database/schema/iam_001.sql`, miroir du schéma exécutable dans
+`IamStore.cpp`. Les tests créent de vraies bases temporaires, les ferment et les
+rouvrent. Le grand schéma initial `001_initial.sql` reste une spécification du
+projet complet, pas une migration générale déjà intégrée.
+
+Utiliser QtSql, requêtes préparées et paramètres liés ; ne jamais concaténer une entrée client dans SQL. Activer les clés étrangères, WAL, délai d’attente borné et transactions courtes. Un seul writer sérialisé par base ; chaque connexion reste dans son thread.
+
+Dans IAM, les jetons sont stockés sous forme d'empreintes SHA-256, pas en clair.
+L'émission de la délégation et de sa session est transactionnelle. Les plafonds
+CPU/RAM/stockage et utilisateur sont persistés. Toute erreur de chargement de
+politique rend l'autorisation indisponible : ne jamais ignorer une politique
+corrompue, notamment un refus. Le provisionnement est local et doit être scellé.
 
 ## Répartition et schéma logique
 

@@ -2,9 +2,15 @@
 
 ## État courant
 
-- **Branche** : `main` (socle en cours, publication en attente du token GitHub).
-  Une fois le socle publié, travailler dans `feat/security-console`.
-- **Dernier commit** : aucun commit tant que le socle n'est pas finalisé (voir `git log -1`).
+- **Branche** : `feat/security-console` exclusivement.
+- **Dernier commit métier publié** : `3da6b9836e987ae08af7e2d1bae08dfb90c68b10`
+  (`feat(iam): implement tenant-isolated policies and revocable role sessions`).
+  Push réussi et SHA vérifié via `git ls-remote origin refs/heads/feat/security-console`.
+  La note de livraison est dans le commit documentaire suivant ; `git log -1`
+  donne son SHA sans référence circulaire.
+- **F5 livré au niveau bibliothèque**, avec les limites explicites ci-dessous.
+  Validation finale après revue et corrections : Debug 9/9, ASan 9/9,
+  compilations et tests avec codes de sortie 0, aucun avertissement détecté.
 - **Responsabilités** : F5, F6, F7, F8, F9, F10, F12, Chacal, architecture, documentation, intégration.
 
 ## Tâches terminées (socle, Phase A)
@@ -13,7 +19,7 @@
 |---|---|
 | Lecture intégrale du PDF source de vérité | fait (extraction `nimbus_pdf_text.txt` hors dépôt) |
 | Inspection environnement (Parrot, g++ 14.2, Qt 6.8.2, OpenSSL) | fait |
-| Installation locale des dépendances SANS sudo (cmake 4.5.1 en venv, en-têtes Qt6 extraits) | fait |
+| Dépendances | Installation système durable constatée : CMake 3.31.6, Qt 6.8.2, GCC 14.2, OpenSSL 3.5.10 ; aucune modification privilégiée effectuée |
 | Clonage du dépôt distant (initialement vide) | fait |
 | Contrats communs C++17 (IDs forts, états, capacités, quotas, placement, événements, AuthContext, Result/erreurs, ICloudEngine, snapshots, facturation, audit, horloge/RNG injectables, test doubles) | fait |
 | Architecture modulaire + CMake par module + presets Debug/Release/asan/tsan | fait |
@@ -22,37 +28,57 @@
 
 ## Fichiers concernés
 
-`contracts/**`, `nimbus-core/CMakeLists.txt`, `nimbus-api/CMakeLists.txt`,
-`nimbus-console/**`, `hotes/CMakeLists.txt`, `chacal/CMakeLists.txt`,
-`tests/**`, `database/schema/001_initial.sql`, `scripts/**`,
-`scenarios/**`, `CMakeLists.txt`, `CMakePresets.json`, `.gitignore`.
+Lot F5 : `nimbus-core/include/nimbus/core/iam/**`, `nimbus-core/src/iam/**`,
+`nimbus-core/tests/iam_fixture.hpp`, `nimbus-core/tests/test_iam_*.cpp`,
+`nimbus-core/CMakeLists.txt`, `database/schema/iam_001.sql`, `README.md`,
+`AGENTS.md`, `scripts/env.sh`, `docs/{IAM,INTEGRATION-SECURITY,DATABASE,REQUIREMENTS,CONTRIBUTIONS,PROGRESS-NEL}.md`.
+Contrats communs : identiques au socle (`git diff --exit-code -- contracts` : 0).
+Fichiers de Steve : non modifiés.
 
 ## Tests réellement exécutés
 
 ```
-export PATH=/tmp/opencode/nimbus-venv/bin:$PATH
-export CMAKE_PREFIX_PATH=/tmp/opencode/nimbus-deps/usr/lib/x86_64-linux-gnu/cmake
-cmake -S . -B build-debug -DCMAKE_BUILD_TYPE=Debug
 cmake --build build-debug -j4
 QT_QPA_PLATFORM=offscreen ctest --test-dir build-debug --output-on-failure
+cmake --preset asan
+cmake --build --preset asan -j4
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 QT_QPA_PLATFORM=offscreen ctest --preset asan --output-on-failure
 ```
 
-Résultat : compilation sans avertissement avec `-Wall -Wextra`, **6 tests réussis / 6**
-(contracts.ids, contracts.clock, contracts.result, core.unit, api.unit, integration.smoke).
+Validation finale F5 au commit métier ci-dessus : compilations sans avertissement,
+9/9 Debug (0,72 s), 9/9 ASan (1,90 s), sorties 0. Inclut les régressions finales :
+joker vide rejeté sans accès invalide, CIDR non canonique rejeté et suspension de
+locataire appliquée immédiatement aux contextes déjà émis.
+Logs : `/tmp/opencode/f5-final-{build,ctest,asan-config,asan-build,asan-test}.log`.
+TSan et Windows non exécutés ; aucune preuve S10 globale revendiquée.
+
+Couverture IAM : refus/allow/priorité Deny, jokers, origine/temps/étiquettes/MFA,
+plafonds utilisateur/rôle et CPU/RAM/stockage, expiration/révocation des sessions
+et rôles assumés, contextes falsifiés, associations inter-locataires, reprise
+SQLite, empreintes de jetons au repos, entrées invalides et corruption de
+politiques refusée par défaut.
 
 ## Problèmes connus
 
-- Push `main` bloqué : aucun credential GitHub configuré (`gh auth status` non connecté,
-  `git ls-remote` réussit car le dépôt est public mais vide). **Action externe requise** :
-  fournir un token ou exécuter `gh auth login`.
-- Aucune fonctionnalité métier F1–F12 n'est implémentée : les exécutables `hotes`, `chacal`
-  et `nimbus-api-server` affichent uniquement un message de placeholder.
+- Le push du socle a réussi ; l'authentification GitHub CLI était disponible
+  lors de la publication.
+- F5 local existe ; les autres modules métier restent non implémentés dans cette
+  branche. `hotes`, `chacal` et `nimbus-api-server` sont des placeholders.
+- Sessions initiales : provisionnement de confiance seulement ; appeler
+  `sealBootstrap()` avant tout client. F7 doit implémenter l'émission après
+  authentification signée ; jamais d'identité/MFA déclarée par le client.
+- Registre de capacités locales borné à 4096 résolutions par instance, sans
+  récupération : saturation refusée. Origine fournie uniquement par le transport.
+- Plafond financier non nul : refus conservateur faute de dépense fiable F10.
+- Simulateurs hypothétiques, sans MFA et sans origine ; pas de graphe F6.
+- Ancien schéma IAM expérimental incompatible : erreur explicite, pas de migration
+  destructive. Reprise et migrations à coordonner.
 - `FakeCloudEngine` est un **double de test** : il ne prouve pas que le moteur réel fonctionne.
 
 ## Prochaine action précise
 
-1. Obtenir l'authentification GitHub, pousser le socle sur `main`, relever le SHA exact.
-2. Créer `feat/security-console` depuis ce SHA.
-3. Phase B, lot 1 : implémenter le moteur IAM + politiques JSON (F5) avec tests réels
-   (refus explicite > autorisation explicite > refus implicite, jokers, conditions, plafonds),
-   puis commit et push sur `feat/security-console`.
+Arrêt après F5 conformément à la mission. Prochaine étape : F7, protocole signé
+HMAC-SHA256, preuve d'identité, anti-rejeu, limites et idempotence. Prévoir une
+émission authentifiée et une gestion bornée/recyclable des capacités sans
+réactiver le provisionnement. Coordonner quotas pré-placement et outbox/audit
+avec Steve selon `INTEGRATION-SECURITY.md`.

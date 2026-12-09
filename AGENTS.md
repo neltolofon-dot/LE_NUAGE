@@ -30,6 +30,6 @@ Le cahier des charges prime : voir `docs/SOURCE/README.md`. Lire les contrats av
 
 ## Git et preuves
 
-`main` : socle commun, push en attente d’un token GitHub. Créer `feat/security-console` depuis le socle ; Steve travaille sur `feat/cloud-engine`. Commits ciblés, revue et intégration explicites ; aucun force-push ou `reset --hard`. Ne jamais versionner secrets, token GitHub, bases personnelles ou PDF sans autorisation.
+`main` : socle commun publié et vérifié (`1ba85bd5fcbe07d498904d215e57f595ca220b38`). `feat/security-console` en est issue et est publiée ; Steve travaille sur `feat/cloud-engine`. Commits ciblés, revue et intégration explicites ; aucun force-push ou `reset --hard`. Ne jamais versionner secrets, token GitHub, bases personnelles ou PDF sans autorisation.
 
 Rapporter exactement les commandes de validation, résultats et contrôles non exécutés. Les six tests du socle ne valident ni F1–F12 ni S1–S10. La validation finale de cette documentation appartient à l’orchestrateur.

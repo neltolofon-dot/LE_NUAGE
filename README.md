@@ -2,21 +2,27 @@
 
 Plan de contrôle pédagogique d’Harmattan Cloud : ressources entièrement simulées, exécution locale et démonstration hors ligne. Aucun hyperviseur, conteneur réel ou service tiers n’est appelé.
 
-> **Socle uniquement.** Contrats, CMake, tests de contrats et placeholders compilent. Résultat communiqué du socle : `cmake --build build-debug` OK, six tests CTest passent. Aucune fonctionnalité métier F1–F12 n’est implémentée. API TCP, IAM, audit, secrets, facturation, console fonctionnelle, Chacal, hôtes et moteur cloud restent des placeholders. Ces résultats ne prouvent pas les exigences métier ; validation finale par l’orchestrateur.
+> **Phase B — IAM.** Le socle est publié sur `main` (SHA `1ba85bd5fcbe07d498904d215e57f595ca220b38`). Sur `feat/security-console`, l'IAM dispose d'une implémentation SQLite et de tests réels : politiques, groupes/rôles, conditions, plafonds et sessions révocables. Consulter [IAM](docs/IAM.md) et [progression](docs/PROGRESS-NEL.md) pour les preuves et limites. Les autres modules métier et le serveur TCP restent à implémenter ; les tests IAM ne prouvent pas le moteur cloud de Steve.
 
 ## Dépendances
 
 C++17, GCC ou Clang, Make, Git, CMake (projet ≥ 3.20 ; presets version 3 nécessitant un CMake compatible), Qt 6 Core/Widgets/Network/Sql/Test, pilote SQLite QtSql, OpenSSL de développement.
 
-Sur Linux Parrot/Debian, l’installation locale ne nécessite pas `sudo` :
+Sur la machine de développement, les dépendances sont désormais installées **de façon durable** (CMake 3.31.6, Qt 6.8.2 Core/Widgets/Network/Sql/Test avec fichiers CMake, OpenSSL 3.5.10, GCC 14.2) : aucune variable d’environnement n’est nécessaire.
+
+```sh
+cmake --version
+ls /usr/lib/x86_64-linux-gnu/cmake/Qt6/Qt6Config.cmake
+```
+
+Sur une machine vierge sans droits administrateur, un repli local existe (Internet requis une seule fois, aucun `sudo`) :
 
 ```sh
 bash scripts/setup-local-deps.sh
-export PATH="/tmp/opencode/nimbus-venv/bin:$PATH"
-export CMAKE_PREFIX_PATH="/tmp/opencode/nimbus-deps/usr/lib/amd64-linux-gnu/cmake"
+source scripts/env.sh
 ```
 
-Le script télécharge Qt et CMake : Internet est nécessaire à la préparation, pas à la démonstration. Il suppose déjà disponibles compilateur, Make, Python avec venv, apt/dpkg, bibliothèques Qt d’exécution et OpenSSL de développement. Il n’installe pas toutes les dépendances transitives d’une Debian vierge. Adapter les préfixes via `NIMBUS_DEPS_PREFIX`, `NIMBUS_DEPS_WORK`, `NIMBUS_CMAKE_VENV` et l’architecture via `ARCH`.
+Le script télécharge Qt et CMake dans un préfixe temporaire et crée des liens vers les bibliothèques d’exécution déjà présentes. Il ne remplace pas une installation système et n’installe pas toutes les dépendances transitives d’une Debian vierge. Adapter les préfixes via `NIMBUS_DEPS_PREFIX`, `NIMBUS_DEPS_WORK`, `NIMBUS_CMAKE_VENV` et l’architecture via `ARCH`. Avec `sudo`, l’équivalent durable est `sudo apt install build-essential cmake qt6-base-dev libssl-dev`.
 
 Sous Windows, préparer un environnement MSYS2 MinGW-w64 cohérent : GCC, Make, CMake, Qt6 et OpenSSL de même architecture. Les presets actuels utilisent **Unix Makefiles**, pas Visual Studio ; les commandes suivantes s’exécutent dans le shell de cet environnement. Cette voie Windows reste à vérifier sur la machine cible ; ne pas mélanger les ABI MSVC et MinGW.
 
@@ -52,10 +58,10 @@ cmake --build --preset tsan
 ctest --preset tsan
 ```
 
-Aucun résultat ASan/TSan n’est revendiqué ici.
+Résultats réellement obtenus sur le socle : `cmake --preset asan` + build + `ctest --preset asan` → **6/6 tests réussis** avec `ASAN_OPTIONS=detect_leaks=1`. `cmake --preset tsan` a été configuré avec succès mais **non compilé ni exécuté** ; sa configuration ne constitue pas une preuve S10. Relancer ces commandes après chaque lot de code métier.
 
 ## Collaboration et documentation
 
-`main` porte le socle commun ; son push est **en attente d’un token GitHub**. `feat/security-console` sera créée depuis ce socle pour Nel ; `feat/cloud-engine` est réservée à Steve. Pas de force-push ni de `reset --hard`.
+`main` porte le socle commun et est **publié et vérifié** (`git ls-remote origin` confirme `1ba85bd5fcbe07d498904d215e57f595ca220b38`). `feat/security-console` est créée depuis ce socle et publiée pour Nel ; `feat/cloud-engine` est réservée à Steve. Pas de force-push ni de `reset --hard`.
 
 Lire [AGENTS.md](AGENTS.md), puis [exigences](docs/REQUIREMENTS.md), [architecture](docs/ARCHITECTURE.md), [contrats](docs/CONTRACTS.md), [bases](docs/DATABASE.md), [protocole](docs/PROTOCOL.md), [feuille de route](docs/ROADMAP.md), [contributions](docs/CONTRIBUTIONS.md) et [démonstration](docs/DEMONSTRATION.md). La source pédagogique et sa restriction de redistribution sont décrites dans [docs/SOURCE](docs/SOURCE/README.md).
