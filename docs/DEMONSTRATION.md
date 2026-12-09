@@ -1,6 +1,11 @@
 # Les sept scènes de la simulation
 
-Scénario cible du PDF, pages 13–14. **Aucune scène métier n’est encore implémentée.** Elles devront être enchaînables par l’outil de test et lançables séparément, avec graine et données rejouables. Chaque scène montre requête/événement, décision expliquée, état et audit.
+Scénario cible du PDF, pages 13–14. Les scènes 1 à 4 disposent depuis la branche
+`feat/cloud-engine` d’un exécutable auto-vérifié, `hotes` (`hotes --scene all --seed N`),
+branché sur les composants F1–F4/F11. Elles ne passent pas encore par l’API ni par la console
+(Nel) ; les scènes 5 à 10 restent à implémenter. Toutes devront être enchaînables par l’outil
+de test et lançables séparément, avec graine et données rejouables. Chaque scène montre
+requête/événement, décision expliquée, état et audit.
 
 | Scène exacte | Requête / événement | Décision + explication | Effet sur l’état | Trace audit attendue | Critère de réussite |
 |---|---|---|---|---|---|
