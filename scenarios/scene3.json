@@ -1,0 +1,11 @@
+{
+  "scene": 3,
+  "title": "La panne",
+  "seed": 1303,
+  "inputs": {
+    "failureSequence": ["host", "zone"],
+    "hostSelectedByJury": true,
+    "priorities": {"critical": 100, "normal": 10, "low": 1}
+  },
+  "status": "not_implemented"
+}

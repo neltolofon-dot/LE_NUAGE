@@ -1,0 +1,11 @@
+{
+  "scene": 7,
+  "title": "La facture et la preuve",
+  "seed": 1707,
+  "inputs": {
+    "billingPeriod": {"startTick": 0, "endTick": 3600000},
+    "independentRecompute": true,
+    "auditTamper": {"line": 5, "expected": "broken-chain-localized"}
+  },
+  "status": "not_implemented"
+}

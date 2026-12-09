@@ -1,0 +1,12 @@
+{
+  "scene": 2,
+  "title": "Les premiers clients",
+  "seed": 1202,
+  "inputs": {
+    "simultaneousTenants": ["alpha", "beta"],
+    "template": "web-small",
+    "constraint": "anti-affinity",
+    "expectedRefusal": "capacité insuffisante"
+  },
+  "status": "not_implemented"
+}

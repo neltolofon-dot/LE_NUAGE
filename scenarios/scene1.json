@@ -1,0 +1,11 @@
+{
+  "scene": 1,
+  "title": "L'ouverture de la région",
+  "seed": 1101,
+  "inputs": {
+    "tenants": ["alpha", "beta", "chacal"],
+    "networks": [{"tenant": "alpha", "cidr": "10.10.0.0/24"}, {"tenant": "beta", "cidr": "10.20.0.0/24"}],
+    "hosts": [{"zone": "zone-a", "cpuMilli": 8000, "ramMiB": 16384, "storageMiB": 512000}]
+  },
+  "status": "not_implemented"
+}

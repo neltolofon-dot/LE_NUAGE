@@ -1,0 +1,11 @@
+{
+  "scene": 5,
+  "title": "Le Chacal tâtonne",
+  "seed": 1505,
+  "inputs": {
+    "attacks": ["foreign-resource", "enumeration", "replay", "forged-signature", "expired-token"],
+    "expectedOutcome": "uniform-refusal-and-audit-correlation",
+    "sameOrigin": "127.0.0.1"
+  },
+  "status": "not_implemented"
+}

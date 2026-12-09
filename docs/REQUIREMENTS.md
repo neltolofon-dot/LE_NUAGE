@@ -1,0 +1,47 @@
+# Exigences et critères d’acceptation
+
+Source : cahier des charges, parties 4 et 6 (pages 8–12). Chaque ligne est obligatoire ; tous les statuts métier sont **non implémenté**. Les critères ci-dessous sont des preuves à produire, pas des résultats obtenus.
+
+## Matrice fonctionnelle complète
+
+| ID | Responsable | Critères d’acceptation | Statut |
+|---|---|---|---|
+| F1 — Modèle de ressources | Steve | Locataires, projets ; hôtes avec processeurs, mémoire, disque, zone et état ; VM et conteneurs avec gabarit, image et état ; volumes, réseaux privés, groupes de sécurité et adresses publiques. Hiérarchie polymorphe ; chaque ressource possède identifiant unique non devinable, propriétaire, étiquettes, état et historique. Persistance SQLite et requêtes préparées. | non implémenté |
+| F2 — Réseaux privés | Steve | Arithmétique CIDR écrite par l’équipe : analyse, plage, appartenance, chevauchement, découpage en sous-réseaux. Allocation/libération sans collision ni fuite, adresses spéciales réservées. Groupes de sécurité à états, règles entrantes/sortantes et réponse autorisée à une connexion autorisée. Réseaux de locataires isolés ; appairage seulement sans chevauchement et avec consentement des deux propriétaires. | non implémenté |
+| F3 — Ordonnanceur | Steve | Placement selon ressources disponibles, zones, affinité/anti-affinité, quotas et priorités. Au moins deux stratégies interchangeables ; explication du placement ou refus, avec motifs d’exclusion des hôtes. Après panne, replacement par priorité ; préemption de faible priorité possible si politique autorise. Mesure du remplissage et de la fragmentation. | non implémenté |
+| F4 — Réconciliation | Steve | Spécification désirée et statut observé distincts pour chaque ressource ; contrôleurs des écarts. Déploiements de N machines identiques maintenues en vie et remplacées à disparition. Autoscaling sur charge simulée avec hystérésis et refroidissement. Mise à jour progressive par vagues, contrôle de santé et retour arrière automatique sur échec. | non implémenté |
+| F5 — Identités, accès, politiques | Nel | Utilisateurs, groupes, rôles ; politiques JSON avec effet autorisation/refus, jokers d’actions/ressources, conditions d’adresse d’origine, plage horaire, étiquette et authentification renforcée. Ordre refus explicite > autorisation explicite > refus implicite ; plafonds utilisateur/rôle respectés. Rôles assumables par jetons temporaires limités et révocables. Simulateur : « X peut-il faire A sur R ? », « pourquoi pas ? », « qui peut accéder à R ? ». Validation avant enregistrement : syntaxe, actions connues, jokers raisonnables. | non implémenté |
+| F6 — Analyseur de privilèges | Nel | Graphe des permissions et recherche de chemins d’élévation, notamment modification de ses politiques, rôle plus puissant, transmission d’un rôle à une ressource contrôlée. Signalement des politiques trop larges, comptes inactifs, rôles inutilisés et corrections proposées. Pour chaque chemin : suite d’actions, politiques concernées et correction minimale. | non implémenté |
+| F7 — API | Nel | TCP local ; méthode, chemin, paramètres, horodatage et nonce canonisés et signés avec clé secrète du compte. Anti-rejeu par nonce et fenêtre temporelle ; limitation par locataire ; idempotence des créations. Même réponse pour ressource inexistante ou étrangère ; aucune information interne dans les erreurs. Validation et bornes de taille, profondeur JSON et nombre de paramètres. | non implémenté |
+| F8 — Secrets | Nel | Coffre par locataire, versions et rotation. Chaque secret chiffré par clé de locataire protégée par enveloppe, via bibliothèque cryptographique éprouvée téléchargée par l’équipe. Politiques d’accès appliquées ; lecture journalisée sans valeur du secret. | non implémenté |
+| F9 — Audit et détection | Nel | Chaque appel : qui, quoi, origine, date, résultat et politique appliquée ; journal chaîné par condensats. Détection des rafales, énumérations inexistantes, refus répétés et origines inhabituelles. Export CSV protégé contre injection de formule. | non implémenté |
+| F10 — Mesure, quotas, facturation | Nel | Mesure périodique : heures de calcul par gabarit, stockage et trafic. Quotas souples/durs. Tarifs par paliers, facture PDF, calculs entiers, arrondis documentés ; recalcul indépendant de vérification. | non implémenté |
+| F11 — Pannes et chaos | Steve | Pannes d’hôte, zone, liaison ; latences et pertes simulées reproductibles par graine. Dégradation propre, services critiques prioritaires, réparation automatique par contrôleurs et état clair dans la console. | non implémenté |
+| F12 — Console Qt | Nel | Arbre Model/View filtré par locataire, état, étiquette. Topologie dessinée : zones, hôtes, machines, réseaux et flux, couleurs d’état et animation des réparations. Éditeur de politiques avec coloration, validation en direct et simulateur. Tableau de bord remplissage, coûts, appels/seconde et alertes. Aucun traitement long dans le fil UI. | non implémenté |
+
+## Matrice sécurité complète
+
+Les propriétaires ci-dessous portent la preuve ; les frontières communes nécessitent intégration avec l’autre responsable.
+
+| ID | Responsable | Preuve d’acceptation exigée | Statut |
+|---|---|---|---|
+| S1 — Authentification | Nel | Refuser signature absente, falsifiée, trop ancienne ou rejouée ; les secrets ne circulent jamais. | non implémenté |
+| S2 — Politiques exactes | Nel | Batterie de tests : priorité du refus explicite, autorisation explicite, refus implicite, jokers, conditions, limites de permissions. | non implémenté |
+| S3 — Isolation | Nel + Steve | Un locataire ne peut lire, modifier ni détecter l’existence d’une ressource étrangère ; erreurs uniformes. | non implémenté |
+| S4 — Escalade | Nel | Au moins trois chemins détectés dans un jeu fautif ; corrections supprimant ces chemins. | non implémenté |
+| S5 — Jetons temporaires | Nel | Expiration, impossibilité de modification, aucun droit supérieur au rôle assumé, révocation. | non implémenté |
+| S6 — Secrets protégés | Nel | Chiffrement au repos par clé propre au locataire ; aucune valeur dans journaux ou erreurs. | non implémenté |
+| S7 — Contrôle des ressources | Nel + Steve | Quotas, débit par locataire et limites de taille empêchant la monopolisation. | non implémenté |
+| S8 — Entrées hostiles | Nel + Steve | Requêtes, politiques et plans réseau malformés, démesurés ou récursifs refusés proprement, sans plantage ni consommation excessive. | non implémenté |
+| S9 — Audit | Nel | Chaque appel dans un journal chaîné ; toute modification détectée et localisée. | non implémenté |
+| S10 — Mémoire et concurrence | Nel + Steve | Aucune erreur ni fuite sur toutes les scènes ; absence de course critique sous outil de détection. | non implémenté |
+
+## Exigences transversales et rendus
+
+C++17 ou plus récent, `-Wall -Wextra` sans avertissement ; Qt6 Widgets/Network/Sql, CMake, SQLite via QtSql et Git. Classes encapsulées, au moins deux hiérarchies polymorphes réelles avec destructeurs virtuels et `override`, RAII sans allocation brute sauf Qt, contrôle des fuites, composant générique maison et usage justifié STL/algorithmes/lambdas. Hiérarchie d’exceptions, erreurs traitées, fichiers robustes, fonctions courtes, `const` et opérateurs pertinents.
+
+Boucle réactive, signaux personnalisés et connexions avec contexte ; QMainWindow, docks ou onglets, layouts imbriqués, dialogues standard et deux dialogues personnalisés minimum. Widget dessiné maison (`paintEvent`/QPainter), souris et clavier ; QTimer pour simulation/expirations/rafraîchissement, QSettings, modèle personnalisé et proxy tri/filtre. TCP délimité authentifié et borné ; retours clairs, erreurs sobres, raccourcis et confirmation des destructions.
+
+Tout est fictif, local, sans Internet pendant la démonstration ; aucune commande système pour simuler les ressources. Entrées hostiles, secrets jamais en clair, déterminisme par graine et argent entier. Chaque membre doit comprendre l’ensemble ; le PDF prévoit trois étudiants, tandis que la répartition locale actuellement connue nomme Nel et Steve seulement : compléter l’identité/contribution du troisième dans le rapport sans l’inventer.
+
+Rendre rapport papier relié, PowerPoint, dépôt Git avec historique et archive reproductible ; sept scènes séparables et enchaînables. Rapport : garde (trois noms, année 2026–2027), résumé/table, besoin, architecture/classes/séquences/base, formats/protocoles, réalisation, menaces/preuves S1–S10/limites, tests/performances, installation/versions, contributions, conclusion, annexes/sources/licences. Oral 10 min, simulation 20 min, questions 15 min. Prévoir deux machines ou secours rejouable hors réseau. Citer les reprises et déclarer les outils d’aide ; aucune cible réelle.

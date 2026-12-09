@@ -1,0 +1,14 @@
+{
+  "scene": 4,
+  "title": "Le pic de charge",
+  "seed": 1404,
+  "inputs": {
+    "loadCurve": [10, 40, 80, 90, 60, 20],
+    "scaleUpThreshold": 75,
+    "scaleDownThreshold": 40,
+    "hysteresis": 15,
+    "cooldownMs": 30000,
+    "rollingUpdate": {"waves": 3, "forcedFailureAtWave": 2, "rollback": true}
+  },
+  "status": "not_implemented"
+}

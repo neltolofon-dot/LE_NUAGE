@@ -1,0 +1,12 @@
+{
+  "scene": 6,
+  "title": "L'escalade",
+  "seed": 1606,
+  "inputs": {
+    "faultyPolicySet": "privilege-escalation-3-paths",
+    "expectedPaths": 3,
+    "simulatorQuestion": "qui peut devenir administrateur ?",
+    "correction": "supprime les trois chemins"
+  },
+  "status": "not_implemented"
+}
