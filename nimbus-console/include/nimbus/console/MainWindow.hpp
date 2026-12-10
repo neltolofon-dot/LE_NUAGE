@@ -1,23 +1,34 @@
 #pragma once
 
-#include <QMainWindow>
 #include <QByteArray>
-#include <QThread>
+#include <QHash>
 #include <QJsonObject>
+#include <QMainWindow>
+#include <QString>
+#include <QThread>
+#include <deque>
 #include <functional>
 
-#include "nimbus/console/ResourceModel.hpp"
 #include "nimbus/console/ApiSession.hpp"
+#include "nimbus/console/Pages.hpp"
 
 class QLabel;
-class QLineEdit;
-class QPushButton;
-class QTableWidget;
-class QTreeView;
-class QLineEdit;
-class QComboBox;
+class QStackedWidget;
 
 namespace nimbus::console {
+
+class LoginPage;
+class Sidebar;
+class Topbar;
+class OverviewPage;
+class ResourcesPage;
+class TopologyPage;
+class IdentityPage;
+class SecurityPage;
+class SecretsPage;
+class BillingPage;
+class LabPage;
+class SettingsPage;
 
 class MainWindow final : public QMainWindow {
     Q_OBJECT
@@ -26,40 +37,62 @@ public:
                         quint16 port = 4545);
     ~MainWindow() override;
 private:
+    struct PendingCall final {
+        QString method;
+        QString path;
+        QJsonObject payload;
+        ApiCallback done;
+    };
+
+    void buildShell();
     void authenticate();
-    void loadAudit();
-    void loadResources();
-    void apiCall(QString method, QString path, QJsonObject payload,
-                 std::function<void(QByteArray, QString)> done = {});
-    void createResource();
-    void applyResourceRows(const QByteArray& body);
     void finishTask(QThread* thread);
-    void showMessage(const QString& message, bool error = false);
+    void setLoggedIn(bool connected);
+    void signOut();
     void clearSession();
-    QLineEdit* portInput_ = nullptr;
-    QLineEdit* keyInput_ = nullptr;
-    QLineEdit* secretInput_ = nullptr;
-    QPushButton* connectButton_ = nullptr;
-    QPushButton* refreshButton_ = nullptr;
-    QLabel* connectionLabel_ = nullptr;
+    void navigate(const QString& key);
+    void animateCurrentPage();
+    void refreshCurrentPage();
+    void showMessage(const QString& message, bool error = false);
+    void apiCall(QString method, QString path, QJsonObject payload, ApiCallback done = {});
+    void pump();
+    void handleCompleted(quint64 requestId, const QByteArray& body, const QString& error);
+    void loadResources();
+    void loadAudit();
+    void applyResourceRows(const QByteArray& body);
+    ConsoleApi consoleApi();
+
+    QStackedWidget* rootStack_ = nullptr;
+    LoginPage* loginPage_ = nullptr;
+    QWidget* shell_ = nullptr;
+    Sidebar* sidebar_ = nullptr;
+    Topbar* topbar_ = nullptr;
+    QStackedWidget* pageStack_ = nullptr;
+    OverviewPage* overviewPage_ = nullptr;
+    ResourcesPage* resourcesPage_ = nullptr;
+    TopologyPage* topologyPage_ = nullptr;
+    IdentityPage* identityPage_ = nullptr;
+    SecurityPage* securityPage_ = nullptr;
+    SecretsPage* secretsPage_ = nullptr;
+    BillingPage* billingPage_ = nullptr;
+    LabPage* labPage_ = nullptr;
+    SettingsPage* settingsPage_ = nullptr;
     QLabel* messageLabel_ = nullptr;
-    QTableWidget* auditTable_ = nullptr;
-    QTreeView* resourceView_ = nullptr;
-    QLineEdit* filterEdit_ = nullptr;
-    QComboBox* stateCombo_ = nullptr;
-    TopologyWidget* topology_ = nullptr;
-    ResourceModel resourceModel_;
-    ResourceFilter resourceFilter_;
+    QHash<QString, int> pageIndex_;
+    QHash<QString, QString> pageTitles_;
+    QString currentPage_;
+
     QByteArray token_;
     QByteArray secret_;
     QByteArray keyId_;
     quint16 port_ = 4545;
     QThread* task_ = nullptr;
     ApiSession* apiSession_ = nullptr;
+    std::deque<PendingCall> queue_;
+    bool apiBusy_ = false;
     quint64 requestSerial_ = 0;
     quint64 pendingRequest_ = 0;
-    std::function<void(QByteArray, QString)> pendingDone_;
-    QLineEdit* resourceName_ = nullptr;
-    QComboBox* resourceKind_ = nullptr;
+    ApiCallback pendingDone_;
 };
-}
+
+}  // namespace nimbus::console

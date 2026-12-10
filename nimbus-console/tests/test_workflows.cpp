@@ -8,11 +8,17 @@
 #include <QThread>
 #include <QTimer>
 #include <QElapsedTimer>
+#include <QApplication>
+#include <QComboBox>
+#include <QDialog>
 #include <QDir>
 #include <QPushButton>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QPlainTextEdit>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QTableWidget>
 #include <QTreeView>
 #include <functional>
@@ -22,6 +28,7 @@
 
 #include "nimbus/api/RealCloudEngine.hpp"
 #include "nimbus/api/Server.hpp"
+#include "nimbus/console/Components.hpp"
 #include "nimbus/console/MainWindow.hpp"
 #include "nimbus/core/audit/AuditLog.hpp"
 #include "nimbus/core/billing/Metering.hpp"
@@ -146,6 +153,9 @@ private slots:
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsDirectory.path());
         QSettings::setPath(QSettings::IniFormat, QSettings::SystemScope, settingsDirectory.path());
         QVERIFY(QDir().mkpath(QStringLiteral("/tmp/opencode/f12-captures")));
+        QDir captures(QStringLiteral("/tmp/opencode/f12-captures"));
+        for (const auto& name : captures.entryList({QStringLiteral("*.png")}, QDir::Files))
+            captures.remove(name);
     }
     void cleanupTestCase() {
         QCoreApplication::setOrganizationName(previousOrganization);
@@ -201,6 +211,153 @@ private slots:
         capture(&window, QStringLiteral("resources"));
     }
 
+
+    void premiumNavigationAndScreens() {
+        Fixture f;
+        nimbus::console::MainWindow window({}, f.secretHex, nullptr, f.port);
+        window.resize(1280, 720);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        captureSizes(&window, QStringLiteral("login"));
+
+        login(&window, f.port, f.secretHex);
+        auto* view = window.findChild<QTreeView*>(QStringLiteral("resourceView"));
+        QVERIFY(view);
+        QVERIFY(waitFor([&] { return view->model()->rowCount() > 0; }, 10000));
+
+        const auto page = [&](const char* name) {
+            return static_cast<QWidget*>(window.findChild<QWidget*>(QString::fromLatin1(name)));
+        };
+        const auto open = [&](const char* navName, const char* pageName) {
+            auto* button = window.findChild<QPushButton*>(QString::fromLatin1(navName));
+            QVERIFY2(button != nullptr, navName);
+            QTest::mouseClick(button, Qt::LeftButton);
+            auto* target = page(pageName);
+            QVERIFY2(target != nullptr, pageName);
+            QVERIFY2(waitFor([&] { return target->isVisible(); }, 3000), pageName);
+            QTest::qWait(160);
+        };
+
+        open("navOverview", "overviewPage");
+        auto* summary = window.findChild<QLabel*>(QStringLiteral("dashboardSummary"));
+        QVERIFY(summary);
+        QVERIFY(waitFor([&] { return summary->text().contains(QStringLiteral("Portée")); }, 10000));
+        captureSizes(&window, QStringLiteral("overview"));
+
+        open("navResources", "resourcesPage");
+        auto* filter = window.findChild<QLineEdit*>(QStringLiteral("resourceFilter"));
+        QVERIFY(filter);
+        QVERIFY(waitFor([&] { return view->model()->rowCount() > 0; }, 8000));
+        filter->setText(QStringLiteral("vm-demo"));
+        QVERIFY(waitFor([&] { return view->model()->rowCount() <= 2 && view->model()->rowCount() > 0; }, 3000));
+        if (view->model()->rowCount() > 0) view->setCurrentIndex(view->model()->index(0, 0));
+        QTest::qWait(120);
+        captureSizes(&window, QStringLiteral("resources"));
+
+        auto* createResource = window.findChild<QPushButton*>(QStringLiteral("createResourceButton"));
+        QVERIFY(createResource);
+        QTest::mouseClick(createResource, Qt::LeftButton);
+        auto* resourceDialog = window.findChild<QDialog*>(QStringLiteral("createResourceDialog"));
+        QVERIFY(resourceDialog && resourceDialog->isVisible());
+        captureWidget(resourceDialog, QStringLiteral("dialog-create-resource"));
+        resourceDialog->reject();
+        filter->clear();
+
+        open("navTopology", "topologyPage");
+        QTest::qWait(400);
+        captureSizes(&window, QStringLiteral("topology"));
+
+        open("navIdentity", "identityPage");
+        auto* users = window.findChild<QTableWidget*>(QStringLiteral("identityUsers"));
+        QVERIFY(users);
+        QVERIFY(waitFor([&] { return users->rowCount() > 0; }, 10000));
+        captureSizes(&window, QStringLiteral("identity"));
+
+        open("navSecurity", "securityPage");
+        auto* audit = window.findChild<QTableWidget*>(QStringLiteral("auditTable"));
+        QVERIFY(audit);
+        QVERIFY(waitFor([&] { return audit->rowCount() > 0; }, 10000));
+        captureSizes(&window, QStringLiteral("security"));
+
+        open("navSecrets", "secretsPage");
+        auto* secrets = window.findChild<QTableWidget*>(QStringLiteral("secretsTable"));
+        auto* createSecret = window.findChild<QPushButton*>(QStringLiteral("createSecretButton"));
+        QVERIFY(secrets && createSecret);
+        QVERIFY(waitFor([&] {
+            auto* message = window.findChild<QLabel*>(QStringLiteral("messageLabel"));
+            return message && message->text().contains(QStringLiteral("secret(s) listé(s)"));
+        }, 8000));
+        QTest::mouseClick(createSecret, Qt::LeftButton);
+        auto* secretDialog = window.findChild<QDialog*>(QStringLiteral("createSecretDialog"));
+        QVERIFY(secretDialog && secretDialog->isVisible());
+        auto* secretName = secretDialog->findChild<QLineEdit*>(QStringLiteral("secretName"));
+        auto* secretValue = secretDialog->findChild<QLineEdit*>(QStringLiteral("secretValue"));
+        QVERIFY(secretName && secretValue);
+        secretName->setText(QStringLiteral("demo-registry-token"));
+        secretValue->setText(QStringLiteral("fictional-demo-value-not-a-secret"));
+        captureWidget(secretDialog, QStringLiteral("dialog-create-secret"));
+        QPushButton* submitSecret = nullptr;
+        for (auto* button : secretDialog->findChildren<QPushButton*>())
+            if (button->text() == QStringLiteral("Créer le secret")) submitSecret = button;
+        QVERIFY(submitSecret);
+        QTest::mouseClick(submitSecret, Qt::LeftButton);
+        QVERIFY(waitFor([&] { return secrets->rowCount() > 0; }, 10000));
+        secrets->selectRow(0);
+        QTest::qWait(160);
+        captureSizes(&window, QStringLiteral("secrets"));
+
+        open("navBilling", "billingPage");
+        auto* total = window.findChild<QLabel*>(QStringLiteral("invoiceTotal"));
+        auto* quota = window.findChild<QLabel*>(QStringLiteral("quotaCpuValue"));
+        QVERIFY(total && quota);
+        QVERIFY(waitFor([&] { return total->text() != QStringLiteral("—") && quota->text() != QStringLiteral("—"); }, 12000));
+        captureSizes(&window, QStringLiteral("billing"));
+
+        open("navLab", "labPage");
+        auto* timeline = window.findChild<QListWidget*>(QStringLiteral("labTimeline"));
+        QVERIFY(timeline);
+        QVERIFY(waitFor([&] { return timeline->count() > 0; }, 10000));
+        captureSizes(&window, QStringLiteral("lab"));
+
+        open("navSettings", "settingsPage");
+        auto* sessionState = window.findChild<QLabel*>(QStringLiteral("sessionState"));
+        QVERIFY(sessionState && sessionState->text().contains(QStringLiteral("Active")));
+        captureSizes(&window, QStringLiteral("settings"));
+
+        auto* sidebar = window.findChild<nimbus::console::Sidebar*>();
+        auto* collapse = window.findChild<QPushButton*>(QStringLiteral("collapseButton"));
+        QVERIFY(sidebar && collapse);
+        window.resize(1366, 768);
+        QTest::qWait(120);
+        QTest::mouseClick(collapse, Qt::LeftButton);
+        QVERIFY(waitFor([&] { return sidebar->isCollapsed() && sidebar->width() == 84; }, 2000));
+        QTest::mouseClick(collapse, Qt::LeftButton);
+        QVERIFY(waitFor([&] { return !sidebar->isCollapsed() && sidebar->width() == 248; }, 2000));
+
+        window.activateWindow();
+        QTest::qWait(80);
+        QTest::keyClick(&window, Qt::Key_3, Qt::ControlModifier);
+        auto* topologyPage = page("topologyPage");
+        QVERIFY(topologyPage);
+        QVERIFY(waitFor([&] { return topologyPage->isVisible(); }, 2000));
+        QTest::keyClick(&window, Qt::Key_K, Qt::ControlModifier);
+        auto* search = window.findChild<QLineEdit*>(QStringLiteral("globalSearch"));
+        QVERIFY(search);
+        QVERIFY(waitFor([&] { return search->hasFocus(); }, 2000));
+
+        bool confirmOpened = false;
+        QTimer::singleShot(80, [&confirmOpened] {
+            if (auto* dialog = QApplication::activeModalWidget()) {
+                confirmOpened = true;
+                QMetaObject::invokeMethod(dialog, "reject", Qt::QueuedConnection);
+            }
+        });
+        QVERIFY(!nimbus::console::ConfirmDialog::ask(&window, QStringLiteral("Confirmation"),
+                                                     QStringLiteral("Test sans écriture."),
+                                                     QStringLiteral("Continuer")));
+        QVERIFY(confirmOpened);
+    }
+
     void policyEditorAndActions() {
         Fixture f;
         nimbus::console::MainWindow window({}, f.secretHex, nullptr, f.port);
@@ -250,6 +407,30 @@ private:
         auto* connection = window->findChild<QLabel*>(QStringLiteral("connectionLabel"));
         QVERIFY(waitFor([&] { return connection->text().contains(QStringLiteral("active")); }, 8000));
     }
+
+    static void captureSizes(QWidget* window, const QString& name) {
+        const QSize sizes[] = {{1280,720},{1366,768},{1920,1080}};
+        for (const auto& size : sizes) {
+            window->resize(size);
+            QTest::qWait(280);
+            for (auto* scroll : window->findChildren<QScrollArea*>()) {
+                if (!scroll->isVisible() || scroll->widget() == nullptr) continue;
+                QVERIFY2(scroll->widget()->minimumSizeHint().width() <= scroll->viewport()->width() + 1,
+                         qPrintable(QStringLiteral("%1: contenu trop large (%2 > %3)")
+                                        .arg(name)
+                                        .arg(scroll->widget()->minimumSizeHint().width())
+                                        .arg(scroll->viewport()->width())));
+            }
+            const QString path = QStringLiteral("/tmp/opencode/f12-captures/%1-%2x%3.png")
+                .arg(name).arg(size.width()).arg(size.height());
+            QVERIFY2(window->grab().save(path), qPrintable(path));
+        }
+    }
+    static void captureWidget(QWidget* widget, const QString& name) {
+        const QString path = QStringLiteral("/tmp/opencode/f12-captures/%1.png").arg(name);
+        QVERIFY2(widget->grab().save(path), qPrintable(path));
+    }
+
     static void capture(QWidget* window, const QString& name) {
         const QSize sizes[] = {{1280,720},{1366,768},{1920,1080}};
         for (const auto& size : sizes) {

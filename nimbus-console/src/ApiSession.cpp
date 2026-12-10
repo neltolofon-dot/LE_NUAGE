@@ -52,7 +52,10 @@ bool ApiSession::request(QString method, QString path, QJsonObject payload, quin
             auto id = QRandomGenerator::global()->generate();
             if (id == 0) id = 1;
             request.idempotencyKey = id;
-            payload.insert(QStringLiteral("idempotencyKey"), static_cast<qint64>(id));
+            // /policies/validate is a pure check: the server rejects any extra
+            // body key, including an idempotency key.
+            if (path != QStringLiteral("/policies/validate"))
+                payload.insert(QStringLiteral("idempotencyKey"), static_cast<qint64>(id));
         }
         payload.insert(QStringLiteral("sessionToken"), QString::fromUtf8(token));
         request.body = QJsonDocument(payload).toJson(QJsonDocument::Compact).toStdString();

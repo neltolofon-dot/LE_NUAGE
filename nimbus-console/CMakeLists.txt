@@ -7,12 +7,28 @@ add_library(nimbus-console-ui STATIC
     src/MainWindow.cpp
     src/ResourceModel.cpp
     src/ApiSession.cpp
-    src/Style.cpp
+    src/Components.cpp
+    src/DesignTokens.cpp
+    src/Theme.cpp
+    src/PagesCommon.cpp
+    src/PagesLogin.cpp
+    src/PagesOverview.cpp
+    src/PagesResources.cpp
+    src/PagesIdentity.cpp
+    src/PagesSecurity.cpp
+    src/PagesSecrets.cpp
+    src/PagesBilling.cpp
+    src/PagesLab.cpp
+    resources.qrc
     include/nimbus/console/MainWindow.hpp
     include/nimbus/console/ResourceModel.hpp
     include/nimbus/console/ApiSession.hpp
-    include/nimbus/console/Style.hpp
+    include/nimbus/console/Components.hpp
+    include/nimbus/console/DesignTokens.hpp
+    include/nimbus/console/Theme.hpp
+    include/nimbus/console/Pages.hpp
 )
+set_target_properties(nimbus-console-ui PROPERTIES AUTORCC ON)
 target_include_directories(nimbus-console-ui PUBLIC include)
 target_link_libraries(nimbus-console-ui PUBLIC nimbus-contracts nimbus-api Qt6::Widgets Qt6::Network)
 target_link_libraries(nimbus-console PRIVATE nimbus-console-ui)
