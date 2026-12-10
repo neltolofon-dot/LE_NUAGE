@@ -33,7 +33,9 @@ QT_QPA_PLATFORM=offscreen ctest --test-dir build-delivery-debug -R console.workf
 # captures dans /tmp/opencode/f12-captures/ (1366×768 copiées ici pour la livraison)
 ```
 
-L’exemple de facture PDF (`facture-demonstration.pdf`, s’il est présent) est
-rendu par le moteur de facturation réel (`Metering::renderPdf`, vérifié par
-`core.billing`) sur une facture de démonstration ; l’export interactif se
-fait depuis la page Facturation de la console.
+L’exemple de facture PDF est rendu par le moteur de facturation réel
+(`Metering::renderPdf`, vérifié par `core.billing`) sur une facture de
+démonstration (total 396, même fixture que le test). Conformément à la
+politique du dépôt (`.gitignore` : `*.pdf`), ce PDF n’est pas versionné : il
+est joint à l’archive locale de livraison. L’export interactif se fait
+depuis la page Facturation de la console.
