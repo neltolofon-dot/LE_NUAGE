@@ -2,8 +2,10 @@
 #include <QCommandLineParser>
 #include <QTextStream>
 #include "nimbus/demo/Runner.hpp"
+#include "nimbus/demo/CryptoThreadScope.hpp"
 
 int main(int argc, char** argv) {
+    nimbus::demo::CryptoThreadScope cryptoThread;
     QCoreApplication app(argc, argv);
     QCommandLineParser parser;
     parser.addHelpOption();

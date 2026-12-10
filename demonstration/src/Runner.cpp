@@ -1,4 +1,5 @@
 #include "nimbus/demo/Runner.hpp"
+#include "nimbus/demo/CryptoThreadScope.hpp"
 #include <QThread>
 #include <QTemporaryDir>
 #include <QJsonDocument>
@@ -108,6 +109,7 @@ struct Worker final : QThread {
     std::promise<Local*> ready;
     explicit Worker(std::uint64_t value) : seed(value) {}
     void run() override {
+        CryptoThreadScope cryptoThread;
         try { Local local(seed); ready.set_value(&local); exec(); }
         catch (...) { ready.set_exception(std::current_exception()); }
     }
@@ -274,6 +276,7 @@ void clients(Fixture& f) {
         parameters["sessionToken"] = std::string(account) == "alpha" ? f.token : f.beta;
         parameters["idempotencyKey"] = std::int64_t(key);
         arrivals.push_back(std::async(std::launch::async, [&, account, key, parameters] {
+            CryptoThreadScope cryptoThread;
             return f.call("POST", "/resources", parameters, account, key);
         }));
     }

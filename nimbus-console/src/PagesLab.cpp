@@ -6,6 +6,7 @@
 #include "nimbus/console/DesignTokens.hpp"
 #include "nimbus/console/Theme.hpp"
 #include "nimbus/demo/Runner.hpp"
+#include "nimbus/demo/CryptoThreadScope.hpp"
 
 #include <QCheckBox>
 #include <QColor>
@@ -396,6 +397,7 @@ void LabPage::runDemonstration() {
     const QPointer<LabPage> guard(this);
     auto* application = QCoreApplication::instance();
     demoWorker_ = QThread::create([guard, application, scene, options, seed] {
+        nimbus::demo::CryptoThreadScope cryptoThread;
         const auto appendEvidence = [guard, application](const nimbus::demo::Evidence& evidence) {
             const auto text = QStringLiteral("%1 · %2 — %3")
                 .arg(QString::fromStdString(evidence.category),
