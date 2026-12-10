@@ -30,6 +30,7 @@ class QModelIndex;
 class QTreeWidget;
 class QVBoxLayout;
 class QGridLayout;
+class QThread;
 
 namespace nimbus::console {
 
@@ -287,6 +288,9 @@ private:
 class LabPage final : public QWidget {
 public:
     explicit LabPage(const ConsoleApi& api, QWidget* parent = nullptr);
+    ~LabPage() override;
+    // Intended for application shutdown and GUI-test teardown, never page destruction.
+    static void waitForDemonstrations();
     void setRecentEvents(const QJsonArray& events);
     void reset();
 private:
@@ -294,6 +298,7 @@ private:
     void injectEvent();
     void inspectDeployment();
     void deploymentCommand(const QString& action);
+    void runDemonstration();
     ConsoleApi api_;
     QSpinBox* advanceMs_ = nullptr;
     QComboBox* injectType_ = nullptr;
@@ -310,6 +315,12 @@ private:
     QLabel* deploymentSummary_ = nullptr;
     QPlainTextEdit* deploymentView_ = nullptr;
     QListWidget* timeline_ = nullptr;
+    QLineEdit* demoSeed_ = nullptr;
+    QComboBox* demoScene_ = nullptr;
+    QPushButton* demoRun_ = nullptr;
+    QLabel* demoStatus_ = nullptr;
+    QListWidget* demoEvidence_ = nullptr;
+    QThread* demoWorker_ = nullptr;
 };
 
 class SettingsPage final : public QWidget {

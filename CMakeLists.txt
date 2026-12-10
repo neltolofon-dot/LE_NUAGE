@@ -42,6 +42,7 @@ if(NOT NIMBUS_BUILD_HOTES)
 endif()
 add_subdirectory(hotes)
 add_subdirectory(nimbus-api)
+add_subdirectory(demonstration)
 
 if(NIMBUS_BUILD_CONSOLE)
     add_subdirectory(nimbus-console)

@@ -136,6 +136,99 @@ struct Fixture {
 class RealTcpTest final : public QObject {
     Q_OBJECT
 private slots:
+    void absentResourceReactivationCannotBypassQuota() {
+        Fixture f;
+        const auto token=f.login();
+        const auto created=f.call("POST","/resources",f.creation(token,130),"alpha",130);
+        QCOMPARE(created.status,201);
+        const auto id=field(created,"id");
+        QCOMPARE(f.call("POST","/resources/"+id+"/desired",{{"sessionToken",token},
+            {"idempotencyKey",131},{"desired",int(DesiredState::Absent)}},"alpha",131).status,200);
+        QuotaUsage baseline;
+        f.control([&] {
+            const auto context=f.local->iam.contextForToken(token.toStdString(),Origin{});
+            QVERIFY(context);
+            const auto usage=f.local->engine->quotaUsage(context.value());
+            QVERIFY(usage);
+            baseline=usage.value();
+            Quota quota;
+            quota.maxCpuMilli=baseline.cpuMilli+150;
+            f.local->billing.setQuota(f.local->tenant,quota);
+        });
+        QCOMPARE(f.call("POST","/resources",f.creation(token,132),"alpha",132).status,201);
+        const auto before=f.call("GET","/resources",{{"sessionToken",token}});
+        const auto activate=[&](unsigned key) {
+            return f.call("POST","/resources/"+id+"/desired",{{"sessionToken",token},
+                {"idempotencyKey",std::int64_t(key)},{"desired",int(DesiredState::Running)}},
+                "alpha",key);
+        };
+        QCOMPARE(activate(133).code,ErrorCode::QuotaExceeded);
+        QCOMPARE(f.call("GET","/resources",{{"sessionToken",token}}).body,before.body);
+        f.control([&] {
+            Quota quota;
+            quota.maxVms=baseline.vms+1;
+            f.local->billing.setQuota(f.local->tenant,quota);
+        });
+        QCOMPARE(activate(134).code,ErrorCode::QuotaExceeded);
+        QCOMPARE(f.call("GET","/resources",{{"sessionToken",token}}).body,before.body);
+    }
+    void concurrentClientsRespectIdempotencyAndCumulativeQuota() {
+        Fixture f;
+        const auto token=f.login();
+        const auto initial=f.call("GET","/resources",{{"sessionToken",token}});
+        QCOMPARE(initial.status,200);
+        constexpr unsigned clients=8;
+        auto burst=[&](unsigned firstKey,bool sameKey) {
+            std::vector<std::future<ApiResponse>> pending;
+            for(unsigned i=0;i<clients;++i) {
+                const unsigned key=firstKey+(sameKey?0:i);
+                pending.push_back(std::async(std::launch::async,[&,key] {
+                    return f.call("POST","/resources",f.creation(token,key),"alpha",key);
+                }));
+            }
+            std::vector<ApiResponse> responses;
+            for(auto& future:pending) responses.push_back(future.get());
+            return responses;
+        };
+        const auto retries=burst(101,true);
+        for(const auto& response:retries) {
+            QCOMPARE(response.status,201);
+            QCOMPARE(response.body,retries.front().body);
+        }
+        const auto once=f.call("GET","/resources",{{"sessionToken",token}});
+        QCOMPARE(arraySize(once),arraySize(initial)+1);
+        f.control([&] {
+            const auto context=f.local->iam.contextForToken(token.toStdString(),Origin{});
+            QVERIFY(context);
+            const auto usage=f.local->engine->quotaUsage(context.value());
+            QVERIFY(usage);
+            Quota quota;
+            quota.maxVms=100; quota.maxNetworks=100;
+            quota.maxCpuMilli=usage.value().cpuMilli+150;
+            quota.maxRamMiB=100000; quota.maxStorageMiB=1000000;
+            f.local->billing.setQuota(f.local->tenant,quota);
+        });
+        const auto admissions=burst(110,false);
+        unsigned accepted=0,refused=0;
+        for(const auto& response:admissions) {
+            if(response.status==201) ++accepted;
+            else {
+                QCOMPARE(response.code,ErrorCode::QuotaExceeded);
+                ++refused;
+            }
+        }
+        QCOMPARE(accepted,1U);
+        QCOMPARE(refused,clients-1);
+        const auto after=f.call("GET","/resources",{{"sessionToken",token}});
+        QCOMPARE(arraySize(after),arraySize(once)+1);
+        f.restart(true);
+        QCOMPARE(f.call("GET","/resources",{{"sessionToken",token}}).body,after.body);
+        f.control([&] {
+            const auto verified=f.local->audit.verifyChain();
+            QVERIFY(verified);
+            QCOMPARE(verified.value(),std::size_t(0));
+        });
+    }
     void realFailureAndReplan() {
         Fixture f; const auto token=f.login(), foreign=f.login("beta");
         const auto initial=f.call("GET","/resources",{{"sessionToken",token}});

@@ -30,7 +30,7 @@ add_library(nimbus-console-ui STATIC
 )
 set_target_properties(nimbus-console-ui PROPERTIES AUTORCC ON)
 target_include_directories(nimbus-console-ui PUBLIC include)
-target_link_libraries(nimbus-console-ui PUBLIC nimbus-contracts nimbus-api Qt6::Widgets Qt6::Network)
+target_link_libraries(nimbus-console-ui PUBLIC nimbus-contracts nimbus-api nimbus-demo Qt6::Widgets Qt6::Network)
 target_link_libraries(nimbus-console PRIVATE nimbus-console-ui)
 
 if(NIMBUS_BUILD_TESTS)

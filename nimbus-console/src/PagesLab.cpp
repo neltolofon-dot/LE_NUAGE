@@ -5,9 +5,12 @@
 #include "nimbus/console/Components.hpp"
 #include "nimbus/console/DesignTokens.hpp"
 #include "nimbus/console/Theme.hpp"
+#include "nimbus/demo/Runner.hpp"
 
 #include <QCheckBox>
+#include <QColor>
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QFrame>
 #include <QHBoxLayout>
@@ -15,15 +18,58 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QListWidgetItem>
+#include <QMetaObject>
+#include <QMutex>
+#include <QMutexLocker>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QPointer>
+#include <QSet>
+#include <QRegularExpression>
+#include <QRegularExpressionValidator>
 #include <QSettings>
 #include <QSignalBlocker>
 #include <QSpinBox>
+#include <QThread>
 #include <QVBoxLayout>
 
 namespace nimbus::console {
 namespace {
+
+QMutex& demoWorkersMutex() {
+    static QMutex mutex;
+    return mutex;
+}
+
+QSet<QThread*>& demoWorkers() {
+    static QSet<QThread*> workers;
+    return workers;
+}
+
+void registerDemoWorker(QThread* worker) {
+    QMutexLocker lock(&demoWorkersMutex());
+    demoWorkers().insert(worker);
+}
+
+void unregisterDemoWorker(QThread* worker) {
+    QMutexLocker lock(&demoWorkersMutex());
+    demoWorkers().remove(worker);
+}
+
+void waitForDemoWorkers() {
+    for (;;) {
+        QThread* worker = nullptr;
+        {
+            QMutexLocker lock(&demoWorkersMutex());
+            if (demoWorkers().isEmpty()) return;
+            worker = *demoWorkers().cbegin();
+        }
+        if (worker == QThread::currentThread()) return;
+        worker->wait();
+        unregisterDemoWorker(worker);
+    }
+}
 
 QString eventLine(const QJsonObject& event) {
     const auto at = static_cast<qint64>(event.value(QStringLiteral("at")).toDouble());
@@ -212,6 +258,53 @@ LabPage::LabPage(const ConsoleApi& api, QWidget* parent) : QWidget(parent), api_
     bottom->addWidget(deployment, 3);
     layout->addLayout(bottom, 1);
 
+    auto* demonstration = ui::card(this);
+    demonstration->setObjectName(QStringLiteral("demonstrationCard"));
+    auto* demonstrationLayout = new QVBoxLayout(demonstration);
+    demonstrationLayout->setContentsMargins(16, 14, 16, 14);
+    demonstrationLayout->setSpacing(8);
+    demonstrationLayout->addWidget(ui::label(QStringLiteral("Parcours de soutenance"),
+                                              QStringLiteral("sectionTitle"), demonstration));
+    auto* scope = ui::label(
+        QStringLiteral("Chaque lancement crée une fixture isolée et temporaire. Il ne modifie pas "
+                       "la session active ni ses ressources. Les preuves ci-dessous décrivent "
+                       "uniquement les scènes réellement exécutées."),
+        QStringLiteral("tiny"), demonstration);
+    scope->setWordWrap(true);
+    demonstrationLayout->addWidget(scope);
+    auto* runRow = new QHBoxLayout;
+    demoScene_ = new QComboBox(demonstration);
+    demoScene_->setObjectName(QStringLiteral("demoScene"));
+    demoScene_->addItem(QStringLiteral("Toutes les scènes"), 0);
+    for (int scene = 1; scene <= 7; ++scene)
+        demoScene_->addItem(QStringLiteral("Scène %1").arg(scene), scene);
+    demoSeed_ = new QLineEdit(demonstration);
+    demoSeed_->setObjectName(QStringLiteral("demoSeed"));
+    demoSeed_->setText(QStringLiteral("20261209"));
+    demoSeed_->setPlaceholderText(QStringLiteral("Graine entière non signée"));
+    demoSeed_->setValidator(new QRegularExpressionValidator(
+        QRegularExpression(QStringLiteral("[0-9]{1,20}")), demoSeed_));
+    demoRun_ = ui::button(QStringLiteral("Lancer"), QStringLiteral("primary"),
+                          QStringLiteral("activity"), demonstration);
+    demoRun_->setObjectName(QStringLiteral("demoRunButton"));
+    runRow->addWidget(demoScene_, 1);
+    runRow->addWidget(demoSeed_, 1);
+    runRow->addWidget(demoRun_);
+    demonstrationLayout->addLayout(runRow);
+    demoStatus_ = ui::label(QStringLiteral("Aucun parcours exécuté."),
+                            QStringLiteral("tiny"), demonstration);
+    demoStatus_->setObjectName(QStringLiteral("demoStatus"));
+    demoStatus_->setWordWrap(true);
+    demonstrationLayout->addWidget(demoStatus_);
+    demoEvidence_ = new QListWidget(demonstration);
+    demoEvidence_->setObjectName(QStringLiteral("demoEvidence"));
+    demoEvidence_->setMinimumHeight(120);
+    demoEvidence_->setMaximumHeight(220);
+    demoEvidence_->setWordWrap(true);
+    demoEvidence_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    demonstrationLayout->addWidget(demoEvidence_);
+    layout->addWidget(demonstration);
+
     connect(advance, &QPushButton::clicked, this, &LabPage::advanceSimulation);
     connect(injectButton, &QPushButton::clicked, this, &LabPage::injectEvent);
     connect(refresh, &QPushButton::clicked, this, [this] {
@@ -261,8 +354,15 @@ LabPage::LabPage(const ConsoleApi& api, QWidget* parent) : QWidget(parent), api_
                           api_.notify(address.isEmpty()
                                          ? QStringLiteral("Adresse allouée par le moteur.")
                                          : QStringLiteral("Adresse allouée : %1").arg(address), false);
-                  });
+                   });
     });
+    connect(demoRun_, &QPushButton::clicked, this, &LabPage::runDemonstration);
+}
+
+LabPage::~LabPage() = default;
+
+void LabPage::waitForDemonstrations() {
+    waitForDemoWorkers();
 }
 
 void LabPage::reset() {
@@ -275,6 +375,74 @@ void LabPage::reset() {
     networkId_->clear();
     networkCidr_->clear();
     networkOwner_->clear();
+    demoEvidence_->clear();
+    demoStatus_->setText(QStringLiteral("Aucun parcours exécuté."));
+}
+
+void LabPage::runDemonstration() {
+    if (demoWorker_ != nullptr) return;
+    bool seedOk = false;
+    const auto seed = demoSeed_->text().toULongLong(&seedOk);
+    if (!seedOk) {
+        demoStatus_->setText(QStringLiteral("Saisissez une graine entière valide (0 à 18446744073709551615)."));
+        return;
+    }
+    const int scene = demoScene_->currentData().toInt();
+    const nimbus::demo::Options options{seed};
+    demoEvidence_->clear();
+    demoStatus_->setText(scene == 0 ? QStringLiteral("Exécution des sept scènes…")
+                                    : QStringLiteral("Exécution de la scène %1…").arg(scene));
+    demoRun_->setEnabled(false);
+    const QPointer<LabPage> guard(this);
+    auto* application = QCoreApplication::instance();
+    demoWorker_ = QThread::create([guard, application, scene, options, seed] {
+        const auto appendEvidence = [guard, application](const nimbus::demo::Evidence& evidence) {
+            const auto text = QStringLiteral("%1 · %2 — %3")
+                .arg(QString::fromStdString(evidence.category),
+                     QString::fromStdString(evidence.label),
+                     QString::fromStdString(evidence.detail));
+            QMetaObject::invokeMethod(application, [guard, text, passed = evidence.passed] {
+                if (!guard) return;
+                auto* item = new QListWidgetItem(text.left(140), guard->demoEvidence_);
+                item->setToolTip(text);
+                const auto& palette = design::palette();
+                item->setForeground(QColor(passed ? palette.success : palette.danger));
+            }, Qt::QueuedConnection);
+        };
+        QString summary;
+        if (scene == 0) {
+            const auto report = nimbus::demo::runAll(options, appendEvidence);
+            summary = QStringLiteral("%1 · graine %2 · %3 scène(s) exécutée(s)")
+                .arg(report.passed ? QStringLiteral("Réussite") : QStringLiteral("Échec"))
+                .arg(static_cast<qulonglong>(report.seed))
+                .arg(static_cast<qulonglong>(report.scenes.size()));
+        } else {
+            const auto report = nimbus::demo::runScene(scene, options, appendEvidence);
+            summary = QStringLiteral("%1 · scène %2 · graine %3")
+                .arg(report.passed ? QStringLiteral("Réussite") : QStringLiteral("Échec"))
+                .arg(report.scene)
+                .arg(static_cast<qulonglong>(seed));
+        }
+        QMetaObject::invokeMethod(application, [guard, summary, passed = summary.startsWith(QStringLiteral("Réussite"))] {
+            if (!guard) return;
+            guard->demoStatus_->setText(summary);
+            guard->demoStatus_->setProperty("tone", passed ? QStringLiteral("success") : QStringLiteral("danger"));
+            theme::repolish(guard->demoStatus_);
+            guard->demoRun_->setEnabled(true);
+            guard->demoWorker_ = nullptr;
+        }, Qt::QueuedConnection);
+    });
+    demoWorker_->setParent(application);
+    registerDemoWorker(demoWorker_);
+    connect(demoWorker_, &QThread::finished, demoWorker_, [worker = demoWorker_] {
+        unregisterDemoWorker(worker);
+    }, Qt::DirectConnection);
+    connect(demoWorker_, &QThread::finished, demoWorker_, &QObject::deleteLater);
+    connect(application, &QCoreApplication::aboutToQuit, demoWorker_,
+            [] { waitForDemoWorkers(); }, Qt::DirectConnection);
+    connect(application, &QObject::destroyed, demoWorker_,
+            [] { waitForDemoWorkers(); }, Qt::DirectConnection);
+    demoWorker_->start();
 }
 
 void LabPage::setRecentEvents(const QJsonArray& events) {

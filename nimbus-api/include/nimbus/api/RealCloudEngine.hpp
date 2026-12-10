@@ -81,6 +81,16 @@ public:
     [[nodiscard]] contracts::Result<void> reconcile(const contracts::AuthContext& context);
     [[nodiscard]] contracts::Result<void> configureNetwork(
         const contracts::AuthContext&, const contracts::ResourceId&, const std::string& cidr);
+    // Rules use the existing F1 schema; F2 connection trackers remain volatile.
+    [[nodiscard]] contracts::Result<void> configureSecurityGroup(
+        const contracts::AuthContext&, const contracts::ResourceId&,
+        const std::vector<contracts::SecurityGroupRule>&);
+    [[nodiscard]] contracts::Result<bool> evaluateSecurityGroup(
+        const contracts::AuthContext&, const contracts::ResourceId&, bool ingress,
+        const std::string& protocol, int port, const std::string& remote);
+    [[nodiscard]] contracts::Result<bool> evaluateResourceTraffic(
+        const contracts::AuthContext&, const contracts::ResourceId&, bool ingress,
+        const std::string& protocol, int port, const std::string& remote);
     [[nodiscard]] contracts::Result<std::string> allocateAddress(
         const contracts::AuthContext&, const contracts::ResourceId& network,
         const contracts::ResourceId& owner);

@@ -30,6 +30,7 @@
 #include "nimbus/api/Server.hpp"
 #include "nimbus/console/Components.hpp"
 #include "nimbus/console/MainWindow.hpp"
+#include "nimbus/console/Pages.hpp"
 #include "nimbus/core/audit/AuditLog.hpp"
 #include "nimbus/core/billing/Metering.hpp"
 #include "nimbus/core/iam/SecureToken.hpp"
@@ -390,6 +391,50 @@ private slots:
                 .contains(QStringLiteral("requête")) == false;
         }, 8000));
         capture(&window, QStringLiteral("policies"));
+    }
+
+    void laboratoryDemonstrationRunner() {
+        QVERIFY(QDir().mkpath(QStringLiteral("/tmp/opencode/final-captures")));
+        nimbus::console::LabPage page({});
+        page.resize(1280, 900);
+        page.show();
+        auto* scene = page.findChild<QComboBox*>(QStringLiteral("demoScene"));
+        auto* seed = page.findChild<QLineEdit*>(QStringLiteral("demoSeed"));
+        auto* run = page.findChild<QPushButton*>(QStringLiteral("demoRunButton"));
+        auto* status = page.findChild<QLabel*>(QStringLiteral("demoStatus"));
+        auto* evidence = page.findChild<QListWidget*>(QStringLiteral("demoEvidence"));
+        auto* demonstration = page.findChild<QWidget*>(QStringLiteral("demonstrationCard"));
+        QVERIFY(scene && seed && run && status && evidence && demonstration);
+        scene->setCurrentIndex(1);
+        seed->setText(QStringLiteral("20261209"));
+        QTest::mouseClick(run, Qt::LeftButton);
+        QVERIFY(waitFor([&] { return run->isEnabled(); }, 60000));
+        QVERIFY(status->text().startsWith(QStringLiteral("Réussite")));
+        QVERIFY(status->text().contains(QStringLiteral("scène 1")));
+        bool sawStatefulNetworkProof = false;
+        for (int index = 0; index < evidence->count(); ++index)
+            sawStatefulNetworkProof = sawStatefulNetworkProof
+                || evidence->item(index)->text().contains(
+                    QStringLiteral("attached VM stateful reply"));
+        QVERIFY(sawStatefulNetworkProof);
+        QVERIFY(demonstration->grab().save(QStringLiteral("/tmp/opencode/final-captures/laboratory-demo.png")));
+
+        seed->setText(QStringLiteral("18446744073709551616"));
+        QTest::mouseClick(run, Qt::LeftButton);
+        QVERIFY(status->text().contains(QStringLiteral("graine entière valide")));
+    }
+
+    void laboratoryCanCloseDuringRun() {
+        auto* page = new nimbus::console::LabPage({});
+        auto* run = page->findChild<QPushButton*>(QStringLiteral("demoRunButton"));
+        QVERIFY(run);
+        page->findChild<QComboBox*>(QStringLiteral("demoScene"))->setCurrentIndex(0);
+        QElapsedTimer elapsed;
+        elapsed.start();
+        QTest::mouseClick(run, Qt::LeftButton);
+        QVERIFY(elapsed.elapsed() < 500);
+        delete page;
+        nimbus::console::LabPage::waitForDemonstrations();
     }
 
 private:

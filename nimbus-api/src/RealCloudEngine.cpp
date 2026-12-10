@@ -26,6 +26,7 @@
 #include "nimbus/f1/EngineDatabase.hpp"
 #include "nimbus/f1/ResourceStore.hpp"
 #include "nimbus/f2/Cidr.hpp"
+#include "nimbus/f2/SecurityGroup.hpp"
 #include "nimbus/f3/Scheduler.hpp"
 #include "nimbus/f3/WeightedScoreStrategy.hpp"
 #include "nimbus/f4/DeploymentController.hpp"
@@ -248,6 +249,113 @@ struct RealCloudEngine::Impl {
         std::string failure;
     };
     std::map<ResourceId, Deployment, ResourceLess> deployments;
+    struct TrafficTracker {
+        ResourceId group;
+        std::string fingerprint;
+        f2::SecurityGroup engine;
+    };
+    std::map<ResourceId, TrafficTracker, ResourceLess> securityGroups;
+
+    Result<f2::SecurityGroup> loadSecurityGroup(const TenantId& tenant, const ResourceId& id) {
+        auto row = store.get(tenant, id);
+        if (!row) return row.error();
+        if (row.value()->kind() != ResourceKind::SecurityGroup ||
+            row.value()->spec().desired == DesiredState::Absent)
+            return Error{ErrorCode::InvalidArgument, "inactive security group or wrong kind"};
+        QSqlQuery query(database.db());
+        auto prepared = database.prepare(query, QStringLiteral(
+            "SELECT r.ingress,substr(r.protocol,1,5),r.port_from,r.port_to,substr(r.cidr,1,33),r.stateful,"
+            "typeof(r.ingress),typeof(r.protocol),typeof(r.port_from),typeof(r.port_to),"
+            "typeof(r.cidr),typeof(r.stateful),length(CAST(r.protocol AS BLOB)),"
+            "length(CAST(r.cidr AS BLOB)) FROM security_group_rules r "
+            "JOIN security_groups g ON g.resource_id=r.group_id "
+            "WHERE g.tenant_id=? AND g.resource_id=? ORDER BY r.id LIMIT 65"));
+        if (!prepared) return prepared.error();
+        query.addBindValue(f1::idVariant(tenant));
+        query.addBindValue(f1::idVariant(id));
+        if (!query.exec()) return Error{ErrorCode::StorageFailure, "read security group rules"};
+        f2::SecurityGroup group;
+        while (query.next()) {
+            if (group.ruleCount() >= 64)
+                return Error{ErrorCode::StorageFailure, "stored security group rule bound"};
+            for (int col = 0; col < 6; ++col) {
+                const auto expected = (col == 1 || col == 4) ? "text" : "integer";
+                if (query.value(col + 6).toString() != QLatin1String(expected))
+                    return Error{ErrorCode::StorageFailure, "stored rule type"};
+            }
+            const auto ingress = query.value(0).toLongLong();
+            const auto from = query.value(2).toLongLong();
+            const auto to = query.value(3).toLongLong();
+            const auto stateful = query.value(5).toLongLong();
+            if ((ingress != 0 && ingress != 1) || (stateful != 0 && stateful != 1) ||
+                from < 0 || from > 65535 || to < 0 || to > 65535 ||
+                query.value(12).toLongLong() > 4 || query.value(13).toLongLong() > 32)
+                return Error{ErrorCode::StorageFailure, "stored rule range"};
+            SecurityGroupRule rule;
+            rule.ingress = ingress == 1; rule.stateful = stateful == 1;
+            rule.protocol = query.value(1).toString().toStdString();
+            rule.cidr = query.value(4).toString().toStdString();
+            rule.portFrom = std::uint16_t(from); rule.portTo = std::uint16_t(to);
+            if (rule.protocol.size() > 4 || rule.cidr.size() > 32 || !group.addRule(rule))
+                return Error{ErrorCode::StorageFailure, "stored rule validation"};
+        }
+        return group;
+    }
+
+    Result<bool> traffic(const AuthContext& context, const ResourceId& groupId,
+                         const ResourceId& subject, bool ingress,
+                         const std::string& protocol, int port, const std::string& remote) {
+        if (port < 0 || port > 65535 ||
+            (protocol != "tcp" && protocol != "udp" && protocol != "icmp") ||
+            (protocol == "icmp" && port != 0) || remote.size() > 15 ||
+            clock.now() < 0 || clock.now() > std::numeric_limits<Tick>::max() - 120000)
+            return Error{ErrorCode::InvalidArgument, "flow bounds"};
+        auto address = f2::IPv4Address::parse(remote);
+        if (!address) return address.error();
+        auto loaded = loadSecurityGroup(context.tenant, groupId);
+        if (!loaded) {
+            securityGroups.erase(subject);
+            return loaded.error();
+        }
+        std::string fingerprint;
+        for (const auto& rule : loaded.value().rules()) {
+            fingerprint += std::to_string(rule.ingress) + ":" + rule.protocol + ":" +
+                std::to_string(rule.portFrom) + ":" + std::to_string(rule.portTo) + ":" +
+                rule.cidr + ":" + std::to_string(rule.stateful) + ";";
+        }
+        auto found = securityGroups.find(subject);
+        if (found == securityGroups.end()) {
+            if (securityGroups.size() >= 1000)
+                return Error{ErrorCode::Unavailable, "traffic tracker bound"};
+            found = securityGroups.emplace(subject, TrafficTracker{
+                groupId, fingerprint, std::move(loaded.value())}).first;
+        } else if (found->second.group != groupId || found->second.fingerprint != fingerprint) {
+            found->second = TrafficTracker{groupId, fingerprint, std::move(loaded.value())};
+        }
+        auto& group = found->second.engine;
+        group.expireConnections(clock.now());
+        if (ingress && group.activeConnections(clock.now()) >= 4096)
+            return Error{ErrorCode::Unavailable, "connection bound"};
+        return group.isAllowed(ingress, protocol, std::uint16_t(port), address.value(), clock.now());
+    }
+
+    Result<void> validatePlacement(const AuthContext& context,
+                                  const std::vector<ResourceId>& affinity,
+                                  const std::vector<ResourceId>& antiAffinity, int priority) const {
+        if (affinity.size() > 32 || antiAffinity.size() > 32 ||
+            priority < -1000 || priority > 1000)
+            return Error{ErrorCode::InvalidArgument, "placement bounds"};
+        std::set<ResourceId, ResourceLess> seen;
+        for (const auto* list : {&affinity, &antiAffinity}) {
+            for (const auto& id : *list) {
+                if (!id.isValid() || !seen.insert(id).second)
+                    return Error{ErrorCode::InvalidArgument, "duplicate or conflicting placement reference"};
+                auto row = store.get(context.tenant, id);
+                if (!row) return row.error();
+            }
+        }
+        return {};
+    }
 
     Impl(const QString& path, ISimClock& c, IIdGenerator& i,
          const IBillingEngine* b, IMeter* m, IAuditLog* a, std::uint64_t s)
@@ -946,6 +1054,20 @@ Result<ResourceId> RealCloudEngine::createResourceImpl(
         idempotencyKey.empty() || idempotencyKey.size() > 256) {
         return Error{ErrorCode::InvalidArgument, ""};
     }
+    auto constraints = d_->validatePlacement(context, spec.affinity, spec.antiAffinity, spec.priority);
+    if (!constraints) return constraints.error();
+    if (spec.kind != ResourceKind::VirtualMachine && spec.kind != ResourceKind::Container &&
+        (!spec.affinity.empty() || !spec.antiAffinity.empty() || spec.priority != 0))
+        return Error{ErrorCode::InvalidArgument, "placement fields require a machine"};
+    const auto groupTag = spec.tags.find("nimbus/securityGroup");
+    if (groupTag != spec.tags.end()) {
+        const auto groupId = ResourceId::fromString(groupTag->second);
+        if (spec.kind != ResourceKind::VirtualMachine || !groupId.isValid() ||
+            groupTag->second != groupId.toString())
+            return Error{ErrorCode::InvalidArgument, "security group attachment"};
+        auto group = d_->loadSecurityGroup(context.tenant, groupId);
+        if (!group) return group.error();
+    }
     auto retry = d_->retry(context.tenant, spec, idempotencyKey);
     if (!retry) return retry.error();
     if (retry.value() && !deployment) return *retry.value();
@@ -1179,7 +1301,82 @@ Result<PlacementDecision> RealCloudEngine::previewPlacement(const AuthContext& c
         request.required.isNegative()) {
         return Error{ErrorCode::Forbidden, ""};
     }
+    auto constraints = d_->validatePlacement(context, request.affinity, request.antiAffinity, request.priority);
+    if (!constraints) return constraints.error();
     return d_->scheduler.place(request, d_->fleet.hosts());
+}
+
+Result<void> RealCloudEngine::configureSecurityGroup(
+    const AuthContext& context, const ResourceId& id, const std::vector<SecurityGroupRule>& rules) {
+    auto row = getResource(context, id);
+    if (!row) return row.error();
+    if (row.value().kind != ResourceKind::SecurityGroup ||
+        row.value().desired == DesiredState::Absent || rules.size() > 64)
+        return Error{ErrorCode::InvalidArgument, "security group bounds or kind"};
+    f2::SecurityGroup group;
+    for (const auto& rule : rules) {
+        if (rule.cidr.size() > 32 || rule.protocol.size() > 4)
+            return Error{ErrorCode::InvalidArgument, "rule bounds"};
+        auto added = group.addRule(rule);
+        if (!added) return added.error();
+    }
+    f1::Transaction transaction(d_->database);
+    QSqlQuery remove(d_->database.db());
+    auto prepared = d_->database.prepare(remove, QStringLiteral(
+        "DELETE FROM security_group_rules WHERE group_id=? AND EXISTS "
+        "(SELECT 1 FROM security_groups g WHERE g.resource_id=security_group_rules.group_id AND g.tenant_id=?)"));
+    if (!prepared) return prepared.error();
+    remove.addBindValue(f1::idVariant(id));
+    remove.addBindValue(f1::idVariant(context.tenant));
+    if (!remove.exec()) return Error{ErrorCode::StorageFailure, "replace security group rules"};
+    for (const auto& rule : rules) {
+        QSqlQuery insert(d_->database.db());
+        prepared = d_->database.prepare(insert, QStringLiteral(
+            "INSERT INTO security_group_rules(group_id,ingress,protocol,port_from,port_to,cidr,stateful) "
+            "SELECT resource_id,?,?,?,?,?,? FROM security_groups WHERE tenant_id=? AND resource_id=?"));
+        if (!prepared) return prepared.error();
+        insert.addBindValue(int(rule.ingress));
+        insert.addBindValue(QString::fromStdString(rule.protocol));
+        insert.addBindValue(int(rule.portFrom)); insert.addBindValue(int(rule.portTo));
+        insert.addBindValue(QString::fromStdString(rule.cidr));
+        insert.addBindValue(int(rule.stateful));
+        insert.addBindValue(f1::idVariant(context.tenant));
+        insert.addBindValue(f1::idVariant(id));
+        if (!insert.exec() || insert.numRowsAffected() != 1)
+            return Error{ErrorCode::StorageFailure, "save security group rule"};
+    }
+    auto committed = transaction.commit();
+    if (!committed) return committed.error();
+    for (auto it = d_->securityGroups.begin(); it != d_->securityGroups.end();) {
+        if (it->second.group == id) it = d_->securityGroups.erase(it);
+        else ++it;
+    }
+    return {};
+}
+
+Result<bool> RealCloudEngine::evaluateSecurityGroup(
+    const AuthContext& context, const ResourceId& id, bool ingress,
+    const std::string& protocol, int port, const std::string& remote) {
+    auto row = getResource(context, id);
+    if (!row) return row.error();
+    return d_->traffic(context,id,id,ingress,protocol,port,remote);
+}
+
+Result<bool> RealCloudEngine::evaluateResourceTraffic(
+    const AuthContext& context, const ResourceId& id, bool ingress,
+    const std::string& protocol, int port, const std::string& remote) {
+    auto row = getResource(context,id);
+    if (!row) return row.error();
+    if (row.value().kind != ResourceKind::VirtualMachine ||
+        row.value().desired == DesiredState::Absent)
+        return Error{ErrorCode::InvalidArgument, "traffic requires an active VM"};
+    const auto tag = row.value().tags.find("nimbus/securityGroup");
+    if (tag == row.value().tags.end())
+        return Error{ErrorCode::PreconditionFailed, "VM has no security group"};
+    const auto groupId = ResourceId::fromString(tag->second);
+    if (!groupId.isValid() || tag->second != groupId.toString())
+        return Error{ErrorCode::StorageFailure, "invalid stored security group attachment"};
+    return d_->traffic(context,groupId,id,ingress,protocol,port,remote);
 }
 
 Result<ConsoleSnapshot> RealCloudEngine::snapshot(const AuthContext& context) const {

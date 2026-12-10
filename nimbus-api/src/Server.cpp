@@ -331,6 +331,9 @@ struct Server::Impl {
                  path=="/simulation/inject"?"/simulation/inject":
                  path.startsWith("/networks/")?"/networks/:id":
                  path.startsWith("/deployments/")?"/deployments/:id":
+                 path.startsWith("/security-groups/")?"/security-groups/:id":
+                 path.startsWith("/resources/") && path.endsWith("/traffic")?"/resources/:id/traffic":
+                 path=="/resources/preview"?"/resources/preview":
                  path=="/resources"?"/resources":path.startsWith("/resources/")?"/resources/:id":"/unknown";
         const auto credential=credentials.find(key);
         if(credential==credentials.end() || !equalSignature(hmac(credential->second.secret,signedBytes(e)),text(e,"signatureHex")))
@@ -497,7 +500,8 @@ struct Server::Impl {
             if(canonical(body).size()>512*1024) return finish(ErrorCode::Unavailable,method,route,&ctx);
             return finish(ErrorCode::Ok,method,route,&ctx,body);
         }
-        if(path=="/simulation/advance" || path=="/simulation/inject" || path.startsWith("/networks/") || path.startsWith("/deployments/"))
+        if(path=="/simulation/advance" || path=="/simulation/inject" || path.startsWith("/networks/") || path.startsWith("/deployments/") || path.startsWith("/security-groups/") ||
+           (path.startsWith("/resources/") && path.endsWith("/traffic")))
             return integrated(e,p,ctx,method,path,route);
         if(method=="GET" && path=="/privileges") {
             if(!keys(p,{"sessionToken"})) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
@@ -749,7 +753,8 @@ struct Server::Impl {
                 return finish(ErrorCode::Forbidden,method,route,&ctx);
             return finish(ErrorCode::Ok,method,route,&ctx,resourceBody(r.value()));
         }
-        if(method=="POST" && path=="/resources") return create(e,p,ctx,method,route);
+        if(method=="POST" && (path=="/resources" || path=="/resources/preview"))
+            return create(e,p,ctx,method,route,path=="/resources/preview");
         return finish(ErrorCode::InvalidArgument,method,route,&ctx);
     }
     Json dashboard(const Json::Object& p,const AuthContext& ctx,const QByteArray& method,const QByteArray& route) {
@@ -1067,6 +1072,70 @@ struct Server::Impl {
                 {"replicas",replicas}});
         }
         if(method!="POST" || parts.size()!=4) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+        if(parts[1]=="security-groups" && parts[3]=="configure") {
+            if(!keys(p,{"sessionToken","idempotencyKey","rules"}) || !p.count("rules"))
+                return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            const auto* rules=std::get_if<Json::Array>(&p.at("rules").value);
+            if(!rules || rules->size()>64) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            std::vector<SecurityGroupRule> parsed;
+            for(const auto& value:*rules) {
+                const auto* obj=value.object();
+                if(!obj || !keys(*obj,{"ingress","protocol","portFrom","portTo","cidr","stateful"}) ||
+                   obj->size()!=6 || !obj->at("protocol").string() || !obj->at("cidr").string() ||
+                   !obj->at("portFrom").integer() || !obj->at("portTo").integer() ||
+                   !std::get_if<bool>(&obj->at("ingress").value) || !std::get_if<bool>(&obj->at("stateful").value) ||
+                   number(*obj,"portFrom")<0 || number(*obj,"portFrom")>65535 ||
+                   number(*obj,"portTo")<0 || number(*obj,"portTo")>65535)
+                    return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+                SecurityGroupRule rule;
+                rule.ingress=std::get<bool>(obj->at("ingress").value);
+                rule.stateful=std::get<bool>(obj->at("stateful").value);
+                rule.protocol=text(*obj,"protocol").toStdString();
+                rule.cidr=text(*obj,"cidr").toStdString();
+                rule.portFrom=std::uint16_t(number(*obj,"portFrom"));
+                rule.portTo=std::uint16_t(number(*obj,"portTo"));
+                parsed.push_back(rule);
+            }
+            return command(e,p,ctx,method,route,[&](const std::string&) {
+                return reply(real->configureSecurityGroup(ctx,id,parsed).code());
+            },true);
+        }
+        if((parts[1]=="security-groups" && parts[3]=="evaluate") ||
+           (parts[1]=="resources" && parts[3]=="traffic")) {
+            const bool traffic=parts[1]=="resources";
+            if(traffic) {
+                if(resource.value().kind!=ResourceKind::VirtualMachine ||
+                   resource.value().desired==DesiredState::Absent)
+                    return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+                const auto tag=resource.value().tags.find("nimbus/securityGroup");
+                if(tag==resource.value().tags.end())
+                    return finish(ErrorCode::PreconditionFailed,method,route,&ctx);
+                const auto groupId=ResourceId::fromString(tag->second);
+                if(!groupId.isValid() || tag->second!=groupId.toString())
+                    return finish(ErrorCode::StorageFailure,method,route,&ctx);
+                const auto group=real->getResource(ctx,groupId);
+                if(!group) return finish(group.code(),method,route,&ctx);
+                if(group.value().kind!=ResourceKind::SecurityGroup || group.value().desired==DesiredState::Absent)
+                    return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+                const auto access=iam.can(ctx,"nimbus:resource:read",groupId,"SecurityGroup",group.value().tags);
+                policy=access.policyId;
+                if(!access.allowed) return finish(ErrorCode::Forbidden,method,route,&ctx);
+            }
+            if(!keys(p,{"sessionToken","idempotencyKey","ingress","protocol","port","remote"}) ||
+               !p.count("ingress") || !std::get_if<bool>(&p.at("ingress").value) ||
+               !p.count("protocol") || !p.at("protocol").string() ||
+               !p.count("remote") || !p.at("remote").string() ||
+               !p.count("port") || !p.at("port").integer() || number(p,"port")<0 || number(p,"port")>65535)
+                return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            return command(e,p,ctx,method,route,[&](const std::string&) {
+                const auto result=traffic?
+                    real->evaluateResourceTraffic(ctx,id,std::get<bool>(p.at("ingress").value),
+                        text(p,"protocol").toStdString(),int(number(p,"port")),text(p,"remote").toStdString()):
+                    real->evaluateSecurityGroup(ctx,id,std::get<bool>(p.at("ingress").value),
+                        text(p,"protocol").toStdString(),int(number(p,"port")),text(p,"remote").toStdString());
+                return result?reply(ErrorCode::Ok,Json::Object{{"allowed",result.value()}}):reply(result.code());
+            },true);
+        }
         if(parts[1]=="networks" && parts[3]=="configure") {
             if(!keys(p,{"sessionToken","idempotencyKey","cidr"}) || !p.count("cidr") ||
                !p.at("cidr").string() || text(p,"cidr").isEmpty() || text(p,"cidr").size()>32)
@@ -1192,14 +1261,30 @@ struct Server::Impl {
         return finish(ErrorCode::InvalidArgument,method,route,&ctx);
     }
     Json create(const Json::Object& e,const Json::Object& p,const AuthContext& ctx,
-                const QByteArray& method,const QByteArray& route) {
-        if(!keys(p,{"sessionToken","idempotencyKey","kind","name","image","flavor","zone","cpuMilli","ramMiB","storageMiB","tags"}))
+                const QByteArray& method,const QByteArray& route,bool preview=false) {
+        if(!keys(p,{"sessionToken","idempotencyKey","kind","name","image","flavor","zone","cpuMilli","ramMiB","storageMiB","tags","affinity","antiAffinity","priority"}))
             return finish(ErrorCode::InvalidArgument,method,route,&ctx);
         for(const char* k:{"kind","name","image","flavor","zone"})
             if(p.count(k) && !p.at(k).string()) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
         const auto key=number(e,"idempotencyKey");
         if(key==0 || number(p,"idempotencyKey")!=key) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
         ResourceSpec spec;
+        if(p.count("priority") && (!p.at("priority").integer() ||
+           number(p,"priority") < -1000 || number(p,"priority") > 1000))
+            return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+        spec.priority=int(number(p,"priority"));
+        for(const char* field:{"affinity","antiAffinity"}) {
+            if(!p.count(field)) continue;
+            const auto* list=std::get_if<Json::Array>(&p.at(field).value);
+            if(!list || list->size()>32) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            auto& target=QByteArray(field)=="affinity"?spec.affinity:spec.antiAffinity;
+            for(const auto& value:*list) {
+                if(!value.string()) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+                const auto id=ResourceId::fromString(value.string()->toStdString());
+                if(!id.isValid()) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+                target.push_back(id);
+            }
+        }
         const auto kind=text(p,"kind");
         if(kind=="VirtualMachine") spec.kind=ResourceKind::VirtualMachine;
         else if(kind=="Container") spec.kind=ResourceKind::Container;
@@ -1209,6 +1294,9 @@ struct Server::Impl {
         else if(kind=="PublicAddress") spec.kind=ResourceKind::PublicAddress;
         else if(kind=="Deployment") spec.kind=ResourceKind::Deployment;
         else return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+        if(spec.kind!=ResourceKind::VirtualMachine && spec.kind!=ResourceKind::Container &&
+           (!spec.affinity.empty() || !spec.antiAffinity.empty() || spec.priority!=0))
+            return finish(ErrorCode::InvalidArgument,method,route,&ctx);
         spec.name=text(p,"name").toStdString(); spec.image=text(p,"image").toStdString();
         for(const char* field:{"cpuMilli","ramMiB","storageMiB"})
             if(p.count(field) && !p.at(field).integer()) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
@@ -1236,6 +1324,44 @@ struct Server::Impl {
         if(!decision.allowed)
             return finish(ErrorCode::Forbidden,method,route,&ctx);
         if(!engine || !audit) return finish(ErrorCode::Unavailable,method,route,&ctx);
+        const auto groupTag=spec.tags.find("nimbus/securityGroup");
+        if(groupTag!=spec.tags.end()) {
+            const auto groupId=ResourceId::fromString(groupTag->second);
+            if(spec.kind!=ResourceKind::VirtualMachine || !groupId.isValid() ||
+               groupTag->second!=groupId.toString())
+                return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            const auto group=engine->getResource(ctx,groupId);
+            if(!group) return finish(group.code(),method,route,&ctx);
+            if(group.value().kind!=ResourceKind::SecurityGroup || group.value().desired==DesiredState::Absent)
+                return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            const auto access=iam.can(ctx,"nimbus:resource:read",groupId,"SecurityGroup",group.value().tags);
+            policy=access.policyId;
+            if(!access.allowed) return finish(ErrorCode::Forbidden,method,route,&ctx);
+        }
+        for(const auto* list:{&spec.affinity,&spec.antiAffinity}) {
+            for(const auto& id:*list) {
+                const auto row=engine->getResource(ctx,id);
+                if(!row) return finish(row.code(),method,route,&ctx);
+                const auto access=iam.can(ctx,"nimbus:resource:read",id,toString(row.value().kind),row.value().tags);
+                policy=access.policyId;
+                if(!access.allowed) return finish(ErrorCode::Forbidden,method,route,&ctx);
+            }
+        }
+        if(preview) {
+            PlacementRequest request;
+            request.tenant=ctx.tenant; request.required=spec.requested;
+            request.preferredZone=spec.availabilityZone;
+            request.affinity=spec.affinity; request.antiAffinity=spec.antiAffinity;
+            request.priority=spec.priority; request.at=engine->clock().now();
+            const auto result=engine->previewPlacement(ctx,request);
+            if(!result) return finish(result.code(),method,route,&ctx);
+            Json::Array rejections;
+            for(const auto& rejection:result.value().rejections)
+                rejections.emplace_back(Json::Object{{"host",bytes(rejection.host.toString())},{"reason",bytes(rejection.reason)}});
+            return finish(ErrorCode::Ok,method,route,&ctx,Json::Object{
+                {"placed",result.value().placed},{"host",result.value().host?Json(bytes(result.value().host->toString())):Json(nullptr)},
+                {"explanation",bytes(result.value().explanation)},{"rejections",rejections}});
+        }
         return command(e,p,ctx,method,route,[&](const std::string& keyValue) {
             const auto result=engine->createResource(ctx,spec,keyValue);
             return result?reply(ErrorCode::Ok,Json::Object{{"id",bytes(result.value().toString())}},201):reply(result.code());

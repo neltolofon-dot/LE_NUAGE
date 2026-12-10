@@ -18,6 +18,23 @@ using namespace contracts;
 
 namespace {
 std::atomic<int> gCounter{0};
+class BillingOverflow final : public NimbusException {
+public:
+    BillingOverflow() : NimbusException("billing overflow") {}
+    ErrorCode code() const noexcept override { return ErrorCode::QuotaExceeded; }
+};
+
+Money checkedAdd(Money a, Money b) {
+    if (a < 0 || b < 0 || a > std::numeric_limits<Money>::max() - b)
+        throw BillingOverflow{};
+    return a + b;
+}
+
+Money checkedProduct(Money a, Money b) {
+    if (a < 0 || b < 0 || (b != 0 && a > std::numeric_limits<Money>::max() / b))
+        throw BillingOverflow{};
+    return a * b;
+}
 
 const char* const kSchema[] = {
     "CREATE TABLE IF NOT EXISTS usage_events (sequence INTEGER PRIMARY KEY AUTOINCREMENT, "
@@ -201,11 +218,11 @@ Money tieredAmount(std::int64_t quantity, std::int64_t threshold, Money basePric
     // Chaque palier est multiplié entièrement, sans virgule flottante.
     if (first > std::numeric_limits<Money>::max() / basePrice ||
         rest > std::numeric_limits<Money>::max() / tierPrice) {
-        return std::numeric_limits<Money>::max();  // débordement signalé, jamais de wrap-around
+        throw BillingOverflow{};
     }
     const Money a = first * basePrice;
     const Money b = rest * tierPrice;
-    if (a > std::numeric_limits<Money>::max() - b) return std::numeric_limits<Money>::max();
+    if (a > std::numeric_limits<Money>::max() - b) throw BillingOverflow{};
     return a + b;
 }
 
@@ -253,6 +270,8 @@ Result<Quota> BillingEngine::getQuota(const TenantId& tenant) const {
         const auto type=query.value(column).typeId();
         if (type!=QMetaType::LongLong && type!=QMetaType::Int)
             return Error{ErrorCode::StorageFailure, "quota"};
+        if (query.value(column).toLongLong() < 0)
+            return Error{ErrorCode::StorageFailure, "quota"};
     }
     if (query.value(0).toLongLong()>std::numeric_limits<std::int32_t>::max() ||
         query.value(4).toLongLong()>std::numeric_limits<std::int32_t>::max())
@@ -290,6 +309,7 @@ Result<Invoice> BillingEngine::invoice(const TenantId& tenant, Tick from, Tick t
     std::int64_t cpu = 0, storage = 0, traffic = 0;
     for (const auto& event : events) {
         if (event.tenant != tenant) continue;  // filtrage locataire avant agrégation
+        if (!validEvent(event)) throw StorageException("invalid billing event");
         if (event.cpuSeconds > std::numeric_limits<std::int64_t>::max() - cpu ||
             event.storageMiBSeconds > std::numeric_limits<std::int64_t>::max() - storage ||
             event.trafficMiB > std::numeric_limits<std::int64_t>::max() - traffic) {
@@ -307,12 +327,14 @@ Result<Invoice> BillingEngine::invoice(const TenantId& tenant, Tick from, Tick t
     const std::int64_t cpuUnits = cpu / 60;
     const std::int64_t storageUnits = storage / 3600;
     const std::int64_t trafficUnits = traffic / 10;
-    const auto cpuBase = std::min<std::int64_t>(cpuUnits, 60) * Rates::cpuUnitPrice;
-    const auto cpuTier = std::max<std::int64_t>(0, cpuUnits - 60) * Rates::cpuTierPrice;
-    const auto storageBase = std::min<std::int64_t>(storageUnits, 1) * Rates::storageUnitPrice;
-    const auto storageTier = std::max<std::int64_t>(0, storageUnits - 1) * Rates::storageTierPrice;
-    const auto trafficBase = std::min<std::int64_t>(trafficUnits, 10) * Rates::trafficUnitPrice;
-    const auto trafficTier = std::max<std::int64_t>(0, trafficUnits - 10) * Rates::trafficTierPrice;
+    // With nonnegative int64 raw totals, these fixed rates bound products by
+    // max/60*8, max/3600*3 and max/10*2 respectively (all below max).
+    const auto cpuBase = checkedProduct(std::min<std::int64_t>(cpuUnits, 60), Rates::cpuUnitPrice);
+    const auto cpuTier = checkedProduct(std::max<std::int64_t>(0, cpuUnits - 60), Rates::cpuTierPrice);
+    const auto storageBase = checkedProduct(std::min<std::int64_t>(storageUnits, 1), Rates::storageUnitPrice);
+    const auto storageTier = checkedProduct(std::max<std::int64_t>(0, storageUnits - 1), Rates::storageTierPrice);
+    const auto trafficBase = checkedProduct(std::min<std::int64_t>(trafficUnits, 10), Rates::trafficUnitPrice);
+    const auto trafficTier = checkedProduct(std::max<std::int64_t>(0, trafficUnits - 10), Rates::trafficTierPrice);
     result.lines.push_back({"cpu-seconds/60-palier-1", std::min<std::int64_t>(cpuUnits, 60),
                             Rates::cpuUnitPrice, cpuBase});
     result.lines.push_back({"cpu-seconds/60-palier-2", std::max<std::int64_t>(0, cpuUnits - 60),
@@ -325,10 +347,11 @@ Result<Invoice> BillingEngine::invoice(const TenantId& tenant, Tick from, Tick t
                             Rates::trafficUnitPrice, trafficBase});
     result.lines.push_back({"trafic-MiB/10-palier-2", std::max<std::int64_t>(0, trafficUnits - 10),
                             Rates::trafficTierPrice, trafficTier});
-    result.subtotal = cpuBase + cpuTier + storageBase + storageTier + trafficBase + trafficTier;
-    result.tax = (result.subtotal / 100) * Rates::taxPercent +
-                 (result.subtotal % 100) * Rates::taxPercent / 100;
-    result.total = result.subtotal + result.tax;
+    for (const auto& line : result.lines)
+        result.subtotal = checkedAdd(result.subtotal, line.amount);
+    result.tax = checkedAdd(checkedProduct(result.subtotal / 100, Rates::taxPercent),
+                            checkedProduct(result.subtotal % 100, Rates::taxPercent) / 100);
+    result.total = checkedAdd(result.subtotal, result.tax);
     result.verificationDigest = digestOf(result).toStdString();
     return result;
 } catch(const NimbusException& e) {
@@ -336,34 +359,35 @@ Result<Invoice> BillingEngine::invoice(const TenantId& tenant, Tick from, Tick t
 }
 
 Result<Money> BillingEngine::independentRecompute(const TenantId& tenant, Tick from, Tick to) const try {
-    // Méthode indépendante : addition des quantités brutes événement par événement,
-    // puis application des paliers sur le total (ordre d'arrondi différent de invoice()).
-    if (!tenant.isValid() || from < 0 || to < from) {
+    // Independent of invoice construction, persistence and digest generation.
+    if (!tenant.isValid() || from < 0 || to < from || to - from > 366LL * 24 * 3600 * 1000) {
         return Error{ErrorCode::InvalidArgument, "période invalide"};
     }
-    const auto billed = invoice(tenant, from, to);
-    if (!billed) return billed.error();
     const auto events = meter_.events(tenant, from, to);
     std::int64_t cpu = 0, storage = 0, traffic = 0;
     for (const auto& event : events) {
         if (event.tenant != tenant) continue;
-        cpu += event.cpuSeconds;
-        storage += event.storageMiBSeconds;
-        traffic += event.trafficMiB;
+        if (!validEvent(event)) throw StorageException("invalid billing event");
+        cpu = checkedAdd(cpu, event.cpuSeconds);
+        storage = checkedAdd(storage, event.storageMiBSeconds);
+        traffic = checkedAdd(traffic, event.trafficMiB);
     }
     const std::int64_t cpuUnits = cpu / 60;
     const std::int64_t storageUnits = storage / 3600;
     const std::int64_t trafficUnits = traffic / 10;
     Money subtotal = 0;
-    subtotal += tieredAmount(cpuUnits, 60, Rates::cpuUnitPrice, Rates::cpuTierPrice);
-    subtotal += tieredAmount(storageUnits, 1, Rates::storageUnitPrice, Rates::storageTierPrice);
-    subtotal += tieredAmount(trafficUnits, 10, Rates::trafficUnitPrice, Rates::trafficTierPrice);
-    const Money total = subtotal + (subtotal / 100) * Rates::taxPercent +
-                        (subtotal % 100) * Rates::taxPercent / 100;
-    if (total != billed.value().total) {
-        return Error{ErrorCode::Internal, "recalcul indépendant divergent"};
-    }
-    return total;
+    // Reference path prices all units at the upper rate, then subtracts the
+    // first-tier discount, unlike invoice's separate tier lines.
+    const auto reference = [](Money units, Money threshold, Money base, Money upper) {
+        return checkedProduct(units, upper) -
+               checkedProduct(std::min(units, threshold), upper - base);
+    };
+    subtotal = checkedAdd(subtotal, reference(cpuUnits, 60, Rates::cpuUnitPrice, Rates::cpuTierPrice));
+    subtotal = checkedAdd(subtotal, reference(storageUnits, 1, Rates::storageUnitPrice, Rates::storageTierPrice));
+    subtotal = checkedAdd(subtotal, reference(trafficUnits, 10, Rates::trafficUnitPrice, Rates::trafficTierPrice));
+    // 20% = 1/5: truncation occurs once on the complete subtotal.
+    static_assert(Rates::taxPercent == 20);
+    return checkedAdd(subtotal, subtotal / 5);
 } catch(const NimbusException& e) {
     return Error{e.code(), "recalcul indisponible"};
 }
@@ -389,23 +413,16 @@ Result<QuotaDecision> BillingEngine::checkUsageQuota(const TenantId& tenant,
         projected.storageMiB < 0 || projected.spent < 0) {
         return Error{ErrorCode::InvalidArgument, "quota invalide"};
     }
-    QSqlQuery query(db_);
-    if (!query.prepare(QStringLiteral("SELECT max_vms,max_cpu_milli,max_ram_mib,max_storage_mib,"
-                                      "max_networks,soft_spend,hard_spend FROM quotas WHERE tenant_id=?"))) {
-        return Error{ErrorCode::StorageFailure, "quota"};
-    }
-    query.addBindValue(QString::fromStdString(tenant.toString()));
-    if (!query.exec()) return Error{ErrorCode::StorageFailure, "quota"};
-    if (!query.next()) {
-        return QuotaDecision{QuotaDecisionKind::Within, "aucun quota configuré"};
-    }
-    const auto maxCpu = query.value(1).toLongLong();
-    const auto maxRam = query.value(2).toLongLong();
-    const auto maxStorage = query.value(3).toLongLong();
-    const auto soft = query.value(5).toLongLong();
-    const auto hard = query.value(6).toLongLong();
-    if ((query.value(0).toLongLong() > 0 && projected.vms > query.value(0).toLongLong()) ||
-        (query.value(4).toLongLong() > 0 && projected.networks > query.value(4).toLongLong())) {
+    const auto stored = getQuota(tenant);
+    if (!stored) return stored.error();
+    const auto& quota = stored.value();
+    const auto maxCpu = quota.maxCpuMilli;
+    const auto maxRam = quota.maxRamMiB;
+    const auto maxStorage = quota.maxStorageMiB;
+    const auto soft = quota.softSpendLimit;
+    const auto hard = quota.hardSpendLimit;
+    if ((quota.maxVms > 0 && projected.vms > quota.maxVms) ||
+        (quota.maxNetworks > 0 && projected.networks > quota.maxNetworks)) {
         return QuotaDecision{QuotaDecisionKind::HardLimit, "quota de ressources dépassé"};
     }
     if (maxCpu > 0 && projected.cpuMilli > maxCpu) {

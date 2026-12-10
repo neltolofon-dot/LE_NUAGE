@@ -78,7 +78,7 @@ struct Rates {
     static constexpr contracts::Money taxPercent = 20;
 };
 
-/// Exact integer amount for one tiered quantity (documented truncation rule).
+/// Exact integer amount; throws NimbusException (QuotaExceeded) on overflow.
 [[nodiscard]] contracts::Money tieredAmount(std::int64_t quantity, std::int64_t threshold,
                                             contracts::Money basePrice,
                                             contracts::Money tierPrice);
