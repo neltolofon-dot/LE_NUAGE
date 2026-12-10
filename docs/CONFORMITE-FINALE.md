@@ -43,7 +43,7 @@ explicites ci-dessous doivent être annoncées lors de la soutenance.
 | **S7** | Quotas cumulés, clients concurrents, débit/trames bornées | Sérialisation du serveur propriétaire ; pas de réservation distribuée multi-hôtes. |
 | **S8** | JSON/UTF-8/profondeur/taille, politiques et CIDR hostiles | Pas de campagne exhaustive de fuzzing revendiquée. |
 | **S9** | Altérations, localisation, suppression, mauvaise clé, CSV, corrélation | Pas d'immuabilité absolue ni de fraîcheur externe. |
-| **S10** | **Non validé** : Debug/ASan ciblés ok, TSan complet du freeze : 38/44, 6 échecs (`contracts.clock`, `api.tcp`, `api.real_tcp`, `api.console_api`, `console.preview`, `console.workflows`) | Diagnostics TSan non qualifiés ; fuite OpenSSL reproduite puis corrigée sur périmètre ciblé. Aucune suppression ni classement global en faux positifs. |
+| **S10** | **Non validé** : Debug/ASan complets : 44/44 chacun, TSan complet du freeze : 38/44, 6 échecs (`contracts.clock`, `api.tcp`, `api.real_tcp`, `api.console_api`, `console.preview`, `console.workflows`) | Diagnostics TSan non qualifiés ; fuite OpenSSL antérieure corrigée et non reproduite sous ASan au freeze. Aucune suppression ni classement global en faux positifs. |
 
 ## Sept scènes — résultats exécutés
 
@@ -62,7 +62,7 @@ explicites ci-dessous doivent être annoncées lors de la soutenance.
 | Configuration | Tests | Résultat | Temps |
 |---|---|---|---|
 | Debug (vierge) | build `-Wall -Wextra -Werror` | 0 avertissement/erreur | — |
-| Debug (`build-freeze-debug`) | 44/44 CTest | Sortie 0 | dossiers vierges, contention comprise |
+| Debug (`build-freeze-debug`) | 44/44 CTest | Sortie 0 | dossiers vierges, voir journaux freeze |
 | ASan (vierge) | build `-Wall -Wextra -Werror` | 0 avertissement/erreur | — |
 | ASan (`build-freeze-asan`, fuites) | 44/44 CTest | Sortie 0 | dossiers vierges, contention comprise |
 | TSan complet (`build-freeze-tsan`) | 44 tests | **38/44, sortie 8, 6 échecs** nommés en S10 | dossiers vierges ; les 8 `demonstration.*` passent |
@@ -74,8 +74,8 @@ explicites ci-dessous doivent être annoncées lors de la soutenance.
 - **F12** : arbre hiérarchique et flux dessinés présents au freeze ; réserve résiduelle = modèle d'arbre reconstruit côté page et éditeur IAM encore textuel (validation en direct + assistant). Branding/animations conservés.
 - **S10 global** : ne pas revendiquer une conformité mémoire/concurrence universelle.
 - **Scène 6** : simulation hypothétique fondée sur graphe réel, sans exploitation opérationnelle ni élévation effective.
-- **PDF tiers** : rapport papier, PowerPoint, troisième membre, seconde machine et répétition physique hors réseau restent à établir par le groupe.
-- **PR #2 fusionnée** (`46247b0`) dans `feat/security-console` ; aucune fusion vers `main` (`1e555e9`) dans ce lot.
+- **PDF tiers** : rapport et PowerPoint préparés séparément ; impression, contribution réelle de DOVENON Jerry, seconde machine et répétition physique hors réseau à confirmer.
+- **PR #2 fusionnée** (`46247b0`) dans `feat/security-console` ; `main` était à `1e555e9` au moment du freeze.
 - **Code `b8a3a04`** poussé sur `feat/security-console` avec `git ls-remote` confirmé.
 
 ## Commandes de validation
@@ -92,6 +92,6 @@ cmake --build build-freeze-asan -j"$(nproc)"
 ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 QT_QPA_PLATFORM=offscreen \
   ctest --test-dir build-freeze-asan --output-on-failure  # 44/44
 ctest --test-dir build-freeze-debug -N  # 44 tests, même liste qu'ASan/TSan
-git log --oneline -2  # b8a3a04 (code du freeze) après 46247b0/2a59f24
+git merge-base --is-ancestor b8a3a04 HEAD  # sortie 0 si le code du freeze est inclus
 git ls-remote origin feat/security-console
 ```
