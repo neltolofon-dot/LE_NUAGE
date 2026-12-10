@@ -145,7 +145,7 @@ MainWindow::MainWindow(QByteArray keyId, QByteArray secretHex, QWidget* parent, 
     refreshButton_->setObjectName(QStringLiteral("refreshButton"));
     refreshButton_->setEnabled(false);
     auditHeader->addWidget(refreshButton_);
-    connect(refreshButton_, &QPushButton::clicked, this, &MainWindow::loadAudit);
+    connect(refreshButton_, &QPushButton::clicked, this, &MainWindow::loadResources);
     page->addLayout(auditHeader);
 
     auditTable_ = new QTableWidget(0, 5, root);
@@ -230,6 +230,8 @@ void MainWindow::clearSession() {
     token_.clear();
     secret_.clear();
     keyId_.clear();
+    resourceModel_.setRows({});
+    if(topology_) topology_->setResources({});
     refreshButton_->setEnabled(false);
 }
 
@@ -296,7 +298,6 @@ void MainWindow::authenticate() {
             secretInput_->clear();
             loadResources();
             showMessage(QStringLiteral("Session ouverte. Les listes restent vides tant qu’aucune donnée réelle n’est renvoyée par le serveur."));
-            loadAudit();
         }, Qt::QueuedConnection);
     });
     task_ = thread;
@@ -306,8 +307,10 @@ void MainWindow::authenticate() {
 void MainWindow::applyResourceRows(const QByteArray& body) {
     const auto doc = QJsonDocument::fromJson(body);
     QVector<ResourceRow> rows;
-    if (doc.isArray()) {
-        for (const auto& value : doc.array()) {
+    const auto resources = doc.isArray() ? doc.array() :
+        doc.object().value(QStringLiteral("resources")).toArray();
+    {
+        for (const auto& value : resources) {
             const auto object = value.toObject();
             ResourceRow row;
             row.id = object.value(QStringLiteral("id")).toString();
@@ -315,7 +318,14 @@ void MainWindow::applyResourceRows(const QByteArray& body) {
             row.kind = object.value(QStringLiteral("kind")).toString();
             row.desired = QString::number(object.value(QStringLiteral("desired")).toInt());
             row.observed = QString::number(object.value(QStringLiteral("observed")).toInt());
-            row.tags = object.value(QStringLiteral("tags")).toString();
+            const auto tags = object.value(QStringLiteral("tags"));
+            if (tags.isObject()) {
+                QStringList labels;
+                const auto tagObject=tags.toObject();
+                for(auto it=tagObject.begin();it!=tagObject.end();++it)
+                    labels.push_back(it.key()+QStringLiteral("=")+it.value().toString());
+                row.tags=labels.join(QStringLiteral(", "));
+            } else row.tags=tags.toString();
             rows.push_back(std::move(row));
         }
     }
@@ -334,19 +344,26 @@ void MainWindow::loadResources() {
         nimbus::api::TcpApiClient client(port, secret, 5000);
         nimbus::contracts::ApiRequest request;
         request.method = "GET";
-        request.path = "/resources";
+        request.path = "/snapshot";
         request.keyId = key.toStdString();
         request.body = QJsonDocument(QJsonObject{{QStringLiteral("sessionToken"), QString::fromUtf8(token)}})
                            .toJson(QJsonDocument::Compact).toStdString();
         request.timestamp = static_cast<nimbus::contracts::Tick>(epoch);
         const auto result = client.call(request);
         QByteArray body;
+        QString error;
         if (result && result.value().status >= 200 && result.value().status < 300) {
             body = QByteArray::fromStdString(result.value().body);
-        }
-        QMetaObject::invokeMethod(this, [this, thread = QThread::currentThread(), body] {
+        } else error=endpointError(result ? result.value().code : result.code());
+        QMetaObject::invokeMethod(this, [this, thread = QThread::currentThread(), body, error] {
             finishTask(thread);
+            if (!error.isEmpty()) {
+                applyResourceRows("[]");
+                showMessage(error,true);
+                return;
+            }
             if (!body.isEmpty()) applyResourceRows(body);
+            loadAudit();
         }, Qt::QueuedConnection);
     });
     task_ = thread;

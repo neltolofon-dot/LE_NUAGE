@@ -6,8 +6,18 @@
 #include "nimbus/contracts/Audit.hpp"
 #include "nimbus/contracts/Engine.hpp"
 #include "nimbus/core/iam/IamService.hpp"
+#include "nimbus/contracts/Secrets.hpp"
+#include "nimbus/contracts/Policy.hpp"
+
+namespace nimbus::core::billing { class BillingEngine; }
 
 namespace nimbus::api {
+struct ApplicationServices {
+    contracts::ISecretStore* secrets=nullptr;
+    contracts::IPrivilegeAnalyzer* privileges=nullptr;
+    core::billing::BillingEngine* billing=nullptr;
+    contracts::UserId simulationOperator;
+};
 struct Credential {
     contracts::UserId actor;
     QByteArray secret; // Externally provisioned CSPRNG bytes; never persisted by API.
@@ -36,6 +46,8 @@ public:
     bool listen(quint16 port=0);
     quint16 port() const;
     bool ready() const noexcept;
+    // Borrowed services; configure in the owning thread before listen().
+    bool setApplicationServices(ApplicationServices services);
 private:
     struct Impl;
     std::unique_ptr<Impl> d;

@@ -84,10 +84,42 @@ private slots:
         QCOMPARE(billing.checkQuota(tenant, Capacity{5000, 1024, 10}).value().kind,
                  QuotaDecisionKind::HardLimit);
         QCOMPARE(billing.checkQuota(tenant, Capacity{1000, 1024, 60}).value().kind,
-                 QuotaDecisionKind::SoftLimit);
+                 QuotaDecisionKind::Within); // storage is not fictitious spend
         QCOMPARE(billing.checkQuota(tenant, Capacity{1000, 1024, 300}).value().kind,
-                 QuotaDecisionKind::HardLimit);
+                 QuotaDecisionKind::Within);
+        QuotaUsage projected;
+        projected.spent = 101;
+        QCOMPARE(billing.checkUsageQuota(tenant, projected).value().kind, QuotaDecisionKind::SoftLimit);
+        projected.spent = 501;
+        QCOMPARE(billing.checkUsageQuota(tenant, projected).value().kind, QuotaDecisionKind::HardLimit);
+        quota.maxVms = 2; quota.maxNetworks = 1;
+        billing.setQuota(tenant, quota);
+        projected = {}; projected.vms = 3;
+        QCOMPARE(billing.checkUsageQuota(tenant, projected).value().kind, QuotaDecisionKind::HardLimit);
+        projected = {}; projected.networks = 2;
+        QCOMPARE(billing.checkUsageQuota(tenant, projected).value().kind, QuotaDecisionKind::HardLimit);
         QVERIFY(!billing.checkQuota(tenant, Capacity{-1, 0, 0}));
+    }
+
+    void durableIntervalDeduplication() {
+        QTemporaryDir dir;
+        ManualSimClock clock(100);
+        SeededIdGenerator ids(14);
+        UsageEvent event;
+        event.tenant=makeId<TenantId>(ids); event.resource=makeId<ResourceId>(ids);
+        event.periodStart=0; event.periodEnd=100; event.cpuSeconds=1;
+        {
+            Meter meter(dir.filePath("billing.sqlite"),clock);
+            QVERIFY(meter.recordOnce("interval-1",event));
+            QVERIFY(meter.recordOnce("interval-1",event));
+        }
+        Meter meter(dir.filePath("billing.sqlite"),clock);
+        QVERIFY(meter.recordOnce("interval-1",event));
+        QCOMPARE(meter.events(event.tenant,0,100).size(),std::size_t{1});
+        BillingEngine billing(dir.filePath("billing.sqlite"),meter);
+        QCOMPARE(billing.invoice(event.tenant,1,100).code(),ErrorCode::ValidationFailed);
+        ++event.cpuSeconds;
+        QCOMPARE(meter.recordOnce("interval-1",event).code(),ErrorCode::Conflict);
     }
 
     void persistenceAndOverflow() {

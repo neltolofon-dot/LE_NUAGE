@@ -26,6 +26,8 @@ const char* const kSchema[] = {
     "CHECK(cpu_seconds >= 0), storage_mib_seconds INTEGER NOT NULL CHECK(storage_mib_seconds >= 0), "
     "traffic_mib INTEGER NOT NULL CHECK(traffic_mib >= 0))",
     "CREATE INDEX IF NOT EXISTS idx_usage_tenant_period ON usage_events(tenant_id, period_start, period_end)",
+    "CREATE TABLE IF NOT EXISTS usage_keys (tenant_id TEXT NOT NULL, key TEXT NOT NULL, "
+    "payload BLOB NOT NULL, PRIMARY KEY(tenant_id,key))",
     "CREATE TABLE IF NOT EXISTS quotas (tenant_id TEXT PRIMARY KEY, max_vms INTEGER NOT NULL DEFAULT 0, "
     "max_cpu_milli INTEGER NOT NULL DEFAULT 0, max_ram_mib INTEGER NOT NULL DEFAULT 0, "
     "max_storage_mib INTEGER NOT NULL DEFAULT 0, max_networks INTEGER NOT NULL DEFAULT 0, "
@@ -97,7 +99,7 @@ void Meter::record(const UsageEvent& event) {
     if (!query.prepare(QStringLiteral("INSERT INTO usage_events(tenant_id,resource_id,template_name,"
                                       "period_start,period_end,cpu_seconds,storage_mib_seconds,traffic_mib) "
                                       "VALUES(?,?,?,?,?,?,?,?)"))) {
-        return;
+        throw StorageException("billing write");
     }
     query.addBindValue(QString::fromStdString(event.tenant.toString()));
     query.addBindValue(QString::fromStdString(event.resource.toString()));
@@ -107,22 +109,32 @@ void Meter::record(const UsageEvent& event) {
     query.addBindValue(static_cast<qlonglong>(event.cpuSeconds));
     query.addBindValue(static_cast<qlonglong>(event.storageMiBSeconds));
     query.addBindValue(static_cast<qlonglong>(event.trafficMiB));
-    (void)query.exec();
+    if(!query.exec()) throw StorageException("billing write");
 }
 
 std::vector<UsageEvent> Meter::events(const TenantId& tenant, Tick from, Tick to) const {
     if (!tenant.isValid() || from < 0 || to < from) return {};
+    QSqlQuery boundary(db_);
+    if(!boundary.prepare("SELECT 1 FROM usage_events WHERE tenant_id=? AND "
+                         "((period_start<? AND period_end>?) OR "
+                         "(period_start<? AND period_end>?)) LIMIT 1"))
+        throw StorageException("billing boundary");
+    boundary.addBindValue(QString::fromStdString(tenant.toString()));
+    boundary.addBindValue(qlonglong(from)); boundary.addBindValue(qlonglong(from));
+    boundary.addBindValue(qlonglong(to)); boundary.addBindValue(qlonglong(to));
+    if(!boundary.exec()) throw StorageException("billing boundary");
+    if(boundary.next()) throw ValidationException("billing period splits a measured interval");
     QSqlQuery query(db_);
     if (!query.prepare(QStringLiteral("SELECT sequence,tenant_id,resource_id,template_name,"
                                       "period_start,period_end,cpu_seconds,storage_mib_seconds,traffic_mib "
                                       "FROM usage_events WHERE tenant_id=? AND period_start>=? AND period_end<=? "
-                                      "ORDER BY sequence LIMIT 10000"))) {
-        return {};
+                                       "ORDER BY sequence LIMIT 10001"))) {
+        throw StorageException("billing read");
     }
     query.addBindValue(QString::fromStdString(tenant.toString()));
     query.addBindValue(static_cast<qlonglong>(from));
     query.addBindValue(static_cast<qlonglong>(to));
-    if (!query.exec()) return {};
+    if (!query.exec()) throw StorageException("billing read");
     std::vector<UsageEvent> out;
     while (query.next()) {
         UsageEvent event;
@@ -136,8 +148,50 @@ std::vector<UsageEvent> Meter::events(const TenantId& tenant, Tick from, Tick to
         event.storageMiBSeconds = query.value(7).toLongLong();
         event.trafficMiB = query.value(8).toLongLong();
         out.push_back(std::move(event));
+        if (out.size() > 10000) throw StorageException("billing event bound");
     }
     return out;
+}
+
+Result<void> Meter::recordOnce(const std::string& key, const UsageEvent& event) {
+    if (key.empty() || key.size() > 256 || !validEvent(event))
+        return Error{ErrorCode::InvalidArgument, "mesure invalide"};
+    // Full metadata comparison, not a secret-bearing payload.
+    const auto payload = QByteArray::fromStdString(event.resource.toString()) + '|' +
+        QByteArray::fromStdString(event.templateName) + '|' +
+        QByteArray::number(qlonglong(event.periodStart)) + '|' +
+        QByteArray::number(qlonglong(event.periodEnd)) + '|' +
+        QByteArray::number(qlonglong(event.cpuSeconds)) + '|' +
+        QByteArray::number(qlonglong(event.storageMiBSeconds)) + '|' +
+        QByteArray::number(qlonglong(event.trafficMiB));
+    if (!db_.transaction()) return Error{ErrorCode::StorageFailure, "mesure"};
+    QSqlQuery q(db_);
+    q.prepare("SELECT payload FROM usage_keys WHERE tenant_id=? AND key=?");
+    q.addBindValue(QString::fromStdString(event.tenant.toString()));
+    q.addBindValue(QString::fromStdString(key));
+    if (!q.exec()) { db_.rollback(); return Error{ErrorCode::StorageFailure, "mesure"}; }
+    if (q.next()) {
+        const bool same = q.value(0).toByteArray() == payload;
+        db_.rollback();
+        return same ? Result<void>{} : Result<void>{Error{ErrorCode::Conflict, "mesure"}};
+    }
+    q.prepare("INSERT INTO usage_keys VALUES(?,?,?)");
+    q.addBindValue(QString::fromStdString(event.tenant.toString()));
+    q.addBindValue(QString::fromStdString(key));
+    q.addBindValue(payload);
+    if (!q.exec()) { db_.rollback(); return Error{ErrorCode::StorageFailure, "mesure"}; }
+    q.prepare("INSERT INTO usage_events(tenant_id,resource_id,template_name,period_start,period_end,"
+              "cpu_seconds,storage_mib_seconds,traffic_mib) VALUES(?,?,?,?,?,?,?,?)");
+    q.addBindValue(QString::fromStdString(event.tenant.toString()));
+    q.addBindValue(QString::fromStdString(event.resource.toString()));
+    q.addBindValue(QString::fromStdString(event.templateName));
+    q.addBindValue(qlonglong(event.periodStart)); q.addBindValue(qlonglong(event.periodEnd));
+    q.addBindValue(qlonglong(event.cpuSeconds)); q.addBindValue(qlonglong(event.storageMiBSeconds));
+    q.addBindValue(qlonglong(event.trafficMiB));
+    if (!q.exec() || !db_.commit()) {
+        db_.rollback(); return Error{ErrorCode::StorageFailure, "mesure"};
+    }
+    return {};
 }
 
 Money tieredAmount(std::int64_t quantity, std::int64_t threshold, Money basePrice, Money tierPrice) {
@@ -145,11 +199,13 @@ Money tieredAmount(std::int64_t quantity, std::int64_t threshold, Money basePric
     const auto first = quantity < threshold ? quantity : threshold;
     const auto rest = quantity > threshold ? quantity - threshold : 0;
     // Chaque palier est multiplié entièrement, sans virgule flottante.
-    const Money a = first * basePrice;
-    const Money b = rest * tierPrice;
-    if (a < 0 || b < 0 || a > std::numeric_limits<Money>::max() - b) {
+    if (first > std::numeric_limits<Money>::max() / basePrice ||
+        rest > std::numeric_limits<Money>::max() / tierPrice) {
         return std::numeric_limits<Money>::max();  // débordement signalé, jamais de wrap-around
     }
+    const Money a = first * basePrice;
+    const Money b = rest * tierPrice;
+    if (a > std::numeric_limits<Money>::max() - b) return std::numeric_limits<Money>::max();
     return a + b;
 }
 
@@ -158,10 +214,21 @@ BillingEngine::BillingEngine(const QString& path, const Meter& meter) : meter_(m
     if (!opened(path, db_, connection_)) throw StorageException("billing database");
 }
 
+BillingEngine::~BillingEngine() {
+    const QString name = connection_;
+    db_.close(); db_ = QSqlDatabase{};
+    QSqlDatabase::removeDatabase(name);
+}
+
 void BillingEngine::setQuota(const TenantId& tenant, const Quota& quota) {
-    if (!tenant.isValid()) return;
+    if (!tenant.isValid() || quota.maxVms<0 || quota.maxNetworks<0 ||
+        quota.maxCpuMilli<0 || quota.maxRamMiB<0 || quota.maxStorageMiB<0 ||
+        quota.softSpendLimit<0 || quota.hardSpendLimit<0 ||
+        (quota.hardSpendLimit>0 && quota.softSpendLimit>quota.hardSpendLimit))
+        throw ValidationException("quota invalide");
     QSqlQuery query(db_);
-    if (!query.prepare(QStringLiteral("INSERT OR REPLACE INTO quotas VALUES(?,?,?,?,?,?,?,?)"))) return;
+    if (!query.prepare(QStringLiteral("INSERT OR REPLACE INTO quotas VALUES(?,?,?,?,?,?,?,?)")))
+        throw StorageException("quota write");
     query.addBindValue(QString::fromStdString(tenant.toString()));
     query.addBindValue(quota.maxVms);
     query.addBindValue(static_cast<qlonglong>(quota.maxCpuMilli));
@@ -170,10 +237,10 @@ void BillingEngine::setQuota(const TenantId& tenant, const Quota& quota) {
     query.addBindValue(quota.maxNetworks);
     query.addBindValue(static_cast<qlonglong>(quota.softSpendLimit));
     query.addBindValue(static_cast<qlonglong>(quota.hardSpendLimit));
-    (void)query.exec();
+    if(!query.exec()) throw StorageException("quota write");
 }
 
-Result<Invoice> BillingEngine::invoice(const TenantId& tenant, Tick from, Tick to) const {
+Result<Invoice> BillingEngine::invoice(const TenantId& tenant, Tick from, Tick to) const try {
     if (!tenant.isValid() || from < 0 || to < from || to - from > 366LL * 24 * 3600 * 1000) {
         return Error{ErrorCode::InvalidArgument, "période invalide"};
     }
@@ -217,13 +284,16 @@ Result<Invoice> BillingEngine::invoice(const TenantId& tenant, Tick from, Tick t
     result.lines.push_back({"trafic-MiB/10-palier-2", std::max<std::int64_t>(0, trafficUnits - 10),
                             Rates::trafficTierPrice, trafficTier});
     result.subtotal = cpuBase + cpuTier + storageBase + storageTier + trafficBase + trafficTier;
-    result.tax = result.subtotal * Rates::taxPercent / 100;  // troncature entière documentée
+    result.tax = (result.subtotal / 100) * Rates::taxPercent +
+                 (result.subtotal % 100) * Rates::taxPercent / 100;
     result.total = result.subtotal + result.tax;
     result.verificationDigest = digestOf(result).toStdString();
     return result;
+} catch(const NimbusException& e) {
+    return Error{e.code(), "facture indisponible"};
 }
 
-Result<Money> BillingEngine::independentRecompute(const TenantId& tenant, Tick from, Tick to) const {
+Result<Money> BillingEngine::independentRecompute(const TenantId& tenant, Tick from, Tick to) const try {
     // Méthode indépendante : addition des quantités brutes événement par événement,
     // puis application des paliers sur le total (ordre d'arrondi différent de invoice()).
     if (!tenant.isValid() || from < 0 || to < from) {
@@ -246,16 +316,35 @@ Result<Money> BillingEngine::independentRecompute(const TenantId& tenant, Tick f
     subtotal += tieredAmount(cpuUnits, 60, Rates::cpuUnitPrice, Rates::cpuTierPrice);
     subtotal += tieredAmount(storageUnits, 1, Rates::storageUnitPrice, Rates::storageTierPrice);
     subtotal += tieredAmount(trafficUnits, 10, Rates::trafficUnitPrice, Rates::trafficTierPrice);
-    const Money total = subtotal + subtotal * Rates::taxPercent / 100;
+    const Money total = subtotal + (subtotal / 100) * Rates::taxPercent +
+                        (subtotal % 100) * Rates::taxPercent / 100;
     if (total != billed.value().total) {
         return Error{ErrorCode::Internal, "recalcul indépendant divergent"};
     }
     return total;
+} catch(const NimbusException& e) {
+    return Error{e.code(), "recalcul indisponible"};
 }
 
 Result<QuotaDecision> BillingEngine::checkQuota(const TenantId& tenant,
-                                                const Capacity& additional) const {
-    if (!tenant.isValid() || additional.isNegative()) {
+                                                 const Capacity& additional) const {
+    if (additional.isNegative()) {
+        return Error{ErrorCode::InvalidArgument, "quota invalide"};
+    }
+    QuotaUsage projected;
+    projected.cpuMilli = additional.cpuMilli;
+    projected.ramMiB = additional.ramMiB;
+    projected.storageMiB = additional.storageMiB;
+    // The shared scheduler interface supplies capacity only. Full admission
+    // (counts and actual metered spend) uses checkUsageQuota in the adapter.
+    return checkUsageQuota(tenant, projected);
+}
+
+Result<QuotaDecision> BillingEngine::checkUsageQuota(const TenantId& tenant,
+                                                     const QuotaUsage& projected) const {
+    if (!tenant.isValid() || projected.vms < 0 || projected.networks < 0 ||
+        projected.cpuMilli < 0 || projected.ramMiB < 0 ||
+        projected.storageMiB < 0 || projected.spent < 0) {
         return Error{ErrorCode::InvalidArgument, "quota invalide"};
     }
     QSqlQuery query(db_);
@@ -264,7 +353,8 @@ Result<QuotaDecision> BillingEngine::checkQuota(const TenantId& tenant,
         return Error{ErrorCode::StorageFailure, "quota"};
     }
     query.addBindValue(QString::fromStdString(tenant.toString()));
-    if (!query.exec() || !query.next()) {
+    if (!query.exec()) return Error{ErrorCode::StorageFailure, "quota"};
+    if (!query.next()) {
         return QuotaDecision{QuotaDecisionKind::Within, "aucun quota configuré"};
     }
     const auto maxCpu = query.value(1).toLongLong();
@@ -272,19 +362,23 @@ Result<QuotaDecision> BillingEngine::checkQuota(const TenantId& tenant,
     const auto maxStorage = query.value(3).toLongLong();
     const auto soft = query.value(5).toLongLong();
     const auto hard = query.value(6).toLongLong();
-    if (maxCpu > 0 && additional.cpuMilli > maxCpu) {
+    if ((query.value(0).toLongLong() > 0 && projected.vms > query.value(0).toLongLong()) ||
+        (query.value(4).toLongLong() > 0 && projected.networks > query.value(4).toLongLong())) {
+        return QuotaDecision{QuotaDecisionKind::HardLimit, "quota de ressources dépassé"};
+    }
+    if (maxCpu > 0 && projected.cpuMilli > maxCpu) {
         return QuotaDecision{QuotaDecisionKind::HardLimit, "quota CPU dur dépassé"};
     }
-    if (maxRam > 0 && additional.ramMiB > maxRam) {
+    if (maxRam > 0 && projected.ramMiB > maxRam) {
         return QuotaDecision{QuotaDecisionKind::HardLimit, "quota RAM dur dépassé"};
     }
-    if (maxStorage > 0 && additional.storageMiB > maxStorage) {
+    if (maxStorage > 0 && projected.storageMiB > maxStorage) {
         return QuotaDecision{QuotaDecisionKind::HardLimit, "quota stockage dur dépassé"};
     }
-    if (hard > 0 && additional.storageMiB * 2 > hard) {
+    if (hard > 0 && projected.spent > hard) {
         return QuotaDecision{QuotaDecisionKind::HardLimit, "plafond financier dur dépassé"};
     }
-    if (soft > 0 && additional.storageMiB * 2 > soft) {
+    if (soft > 0 && projected.spent > soft) {
         return QuotaDecision{QuotaDecisionKind::SoftLimit, "plafond financier souple atteint"};
     }
     return QuotaDecision{QuotaDecisionKind::Within, "dans les quotas"};

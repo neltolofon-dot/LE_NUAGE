@@ -26,6 +26,8 @@ struct Json {
     const std::int64_t* integer() const { return std::get_if<std::int64_t>(&value); }
 };
 bool parse(const QByteArray& bytes, Json& result);
+// Client responses only: larger aggregate field budget, identical other bounds.
+bool parseResponse(const QByteArray& bytes, Json& result);
 QByteArray canonical(const Json& value);
 QByteArray hmac(const QByteArray& secret, const QByteArray& bytes);
 bool equalSignature(const QByteArray& expected, const QByteArray& supplied);

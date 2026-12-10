@@ -1,5 +1,8 @@
 #include "nimbus/api/Server.hpp"
+#include "nimbus/api/RealCloudEngine.hpp"
 #include "nimbus/core/audit/AuditLog.hpp"
+#include "nimbus/core/billing/Metering.hpp"
+#include "nimbus/core/iam/PolicyJson.hpp"
 #include <QTcpSocket>
 #include <QTimer>
 #include <QSqlQuery>
@@ -8,6 +11,8 @@
 #include <QElapsedTimer>
 #include <limits>
 #include <algorithm>
+#include <functional>
+#include <set>
 
 namespace nimbus::api {
 using namespace contracts;
@@ -59,7 +64,39 @@ Json sessionBody(const core::iam::SessionRecord& s) {
 }
 Json resourceBody(const ResourceSnapshot& s) {
     return Json::Object{{"id",bytes(s.id.toString())},{"name",bytes(s.name)},
-                        {"kind",toString(s.kind)},{"desired",int(s.desired)},{"observed",int(s.observed)}};
+                        {"kind",toString(s.kind)},{"desired",int(s.desired)},{"observed",int(s.observed)},
+                        {"tenant",bytes(s.tenant.toString())},{"zone",bytes(s.zone)},
+                        {"host",s.host?bytes(s.host->toString()):QByteArray()},
+                        {"cpuMilli",s.capacity.cpuMilli},{"ramMiB",s.capacity.ramMiB},
+                        {"storageMiB",s.capacity.storageMiB}};
+}
+// Authorization reserves worst-case autoscale plus rollout surge, without
+// modifying the per-replica capacity consumed by the engine.
+bool authorizationCapacity(ResourceKind kind,const Capacity& actual,const Tags& tags,Capacity& out) {
+    out=actual;
+    if(actual.isNegative()) return false;
+    if(kind!=ResourceKind::Deployment) return true;
+    auto bounded=[&](const char* name,std::int64_t fallback,std::int64_t& value) {
+        const auto it=tags.find(name);
+        if(it==tags.end()) { value=fallback; return true; }
+        if(it->second.empty() || it->second.size()>3) return false;
+        value=0;
+        for(const char c:it->second) {
+            if(c<'0' || c>'9') return false;
+            value=value*10+(c-'0');
+        }
+        return value>=1 && value<=100;
+    };
+    std::int64_t maximum=0,batch=0;
+    if(!bounded("max",4,maximum) || !bounded("batchSize",1,batch)) return false;
+    const auto replicas=maximum+batch;
+    const auto checked=[&](std::int64_t input,std::int64_t& output) {
+        if(input>std::numeric_limits<std::int64_t>::max()/replicas) return false;
+        output=input*replicas;
+        return true;
+    };
+    return checked(actual.cpuMilli,out.cpuMilli) && checked(actual.ramMiB,out.ramMiB) &&
+           checked(actual.storageMiB,out.storageMiB);
 }
 Json auditBody(const AuditEvent& e) {
     return Json::Object{{"at",e.at},{"tenant",e.tenant?bytes(e.tenant->toString()):QByteArray()},
@@ -111,6 +148,7 @@ struct Server::Impl {
     ISimClock& clock;
     ICloudEngine* engine;
     IAuditLog* audit;
+    ApplicationServices services;
     std::map<QByteArray,Credential> credentials;
     Limits limits;
     QTcpServer listener;
@@ -276,7 +314,17 @@ struct Server::Impl {
         const QByteArray route=path=="/sessions"?"/sessions":path=="/roles/assume"?"/roles/assume":
                 path=="/audit"?"/audit":path=="/audit.csv"?"/audit.csv":path=="/audit/anomalies"?"/audit/anomalies":
                 path=="/sessions/revoke"||path.startsWith("/sessions/")?"/sessions/revoke":
-                path=="/resources"?"/resources":path.startsWith("/resources/")?"/resources/:id":"/unknown";
+                 path=="/snapshot"?"/snapshot":path=="/privileges"?"/privileges":
+                 path=="/privileges/simulate"?"/privileges/simulate":
+                 path=="/policies"?"/policies":path=="/policies/validate"?"/policies/validate":
+                 path=="/billing/invoice"?"/billing/invoice":path=="/billing/recompute"?"/billing/recompute":
+                 path=="/billing/invoice.pdf"?"/billing/invoice.pdf":
+                 path=="/secrets"?"/secrets":path.startsWith("/secrets/")?"/secrets/:id":
+                 path=="/simulation/advance"?"/simulation/advance":
+                 path=="/simulation/inject"?"/simulation/inject":
+                 path.startsWith("/networks/")?"/networks/:id":
+                 path.startsWith("/deployments/")?"/deployments/:id":
+                 path=="/resources"?"/resources":path.startsWith("/resources/")?"/resources/:id":"/unknown";
         const auto credential=credentials.find(key);
         if(credential==credentials.end() || !equalSignature(hmac(credential->second.secret,signedBytes(e)),text(e,"signatureHex")))
             return finish(ErrorCode::Unauthenticated,method,route);
@@ -316,6 +364,162 @@ struct Server::Impl {
         if(!context || context.value().actor!=credential->second.actor)
             return finish(ErrorCode::Unauthenticated,method,route,&account);
         const auto& ctx=context.value();
+        if(method=="POST" && (path=="/policies" || path=="/policies/validate")) {
+            if(!keys(p,path=="/policies"?
+                     std::initializer_list<const char*>{"sessionToken","idempotencyKey","document"}:
+                     std::initializer_list<const char*>{"sessionToken","document"}) ||
+               !p.count("document") || !p.at("document").object())
+                return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            const auto document=canonical(p.at("document"));
+            if(document.isEmpty() || document.size()>64*1024)
+                return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            const auto decision=iam.can(ctx,"nimbus:iam:policy:write",ResourceId(ctx.actor.raw()),"user",{});
+            policy=decision.policyId;
+            if(!decision.allowed) return finish(ErrorCode::Forbidden,method,route,&ctx);
+            if(path=="/policies/validate") {
+                // Parsing validates without persistence, generated IDs or IAM reload.
+                const auto parsed=core::iam::parsePolicyJson(document,ctx.tenant,PolicyId(ctx.actor.raw()));
+                if(!parsed) return finish(parsed.code(),method,route,&ctx);
+                const auto issues=core::iam::validatePolicy(parsed.value());
+                if(!issues.empty()) return finish(ErrorCode::ValidationFailed,method,route,&ctx);
+                return finish(ErrorCode::Ok,method,route,&ctx,Json::Object{{"valid",true}});
+            }
+            return command(e,p,ctx,method,route,[&](const std::string&) {
+                const auto installed=iam.installPolicy(ctx,document);
+                return installed?reply(ErrorCode::Ok,Json::Object{{"id",bytes(installed.value().toString())}},201):
+                                 reply(installed.code());
+            });
+        }
+        if(method=="POST" && path=="/privileges/simulate") {
+            if(!keys(p,{"sessionToken","question"}) || !p.count("question") ||
+               !p.at("question").string() || text(p,"question").isEmpty() || text(p,"question").size()>256)
+                return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            const auto decision=iam.can(ctx,"nimbus:iam:analyze",ResourceId(ctx.tenant.raw()),"Tenant",{});
+            policy=decision.policyId;
+            if(!decision.allowed) return finish(ErrorCode::Forbidden,method,route,&ctx);
+            const auto answer=iam.simulatePrivilegeQuestion(ctx.tenant,text(p,"question").toStdString());
+            Json::Array explanations;
+            for(const auto& explanation:answer.explanations) {
+                if(explanations.size()>=200) break;
+                explanations.emplace_back(bytes(explanation));
+            }
+            Json body=Json::Object{{"question",bytes(answer.question)},{"answer",bytes(answer.answer)},
+                                   {"explanations",explanations}};
+            if(canonical(body).size()>512*1024) return finish(ErrorCode::Unavailable,method,route,&ctx);
+            return finish(ErrorCode::Ok,method,route,&ctx,body);
+        }
+        if(path=="/simulation/advance" || path=="/simulation/inject" || path.startsWith("/networks/") || path.startsWith("/deployments/"))
+            return integrated(e,p,ctx,method,path,route);
+        if(method=="GET" && path=="/privileges") {
+            if(!keys(p,{"sessionToken"})) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            const auto decision=iam.can(ctx,"nimbus:iam:analyze",ResourceId(ctx.tenant.raw()),"Tenant",{});
+            policy=decision.policyId;
+            if(!decision.allowed) return finish(ErrorCode::Forbidden,method,route,&ctx);
+            if(!services.privileges) return finish(ErrorCode::Unavailable,method,route,&ctx);
+            Json::Array paths,findings;
+            for(const auto& row:services.privileges->findEscalationPaths(ctx.tenant)) {
+                if(paths.size()>=200) break;
+                Json::Array steps,policies;
+                for(const auto& step:row.steps) steps.emplace_back(bytes(step));
+                for(const auto& id:row.policies) policies.emplace_back(bytes(id.toString()));
+                paths.emplace_back(Json::Object{{"kind",int(row.kind)},{"steps",steps},{"policies",policies},
+                    {"explanation",bytes(row.explanation)},{"minimalFix",bytes(row.minimalFix)},{"severity",row.severity}});
+            }
+            for(const auto& finding:services.privileges->findings(ctx.tenant)) {
+                if(findings.size()>=200) break;
+                findings.emplace_back(bytes(finding));
+            }
+            Json body=Json::Object{{"paths",paths},{"findings",findings}};
+            if(canonical(body).size()>512*1024) return finish(ErrorCode::Unavailable,method,route,&ctx);
+            return finish(ErrorCode::Ok,method,route,&ctx,body);
+        }
+        if(method=="GET" && (path=="/billing/invoice" || path=="/billing/recompute" || path=="/billing/invoice.pdf")) {
+            if(!keys(p,{"sessionToken","from","to"}) || !p.count("from") || !p.count("to") ||
+               !p.at("from").integer() || !p.at("to").integer() ||
+               number(p,"from")<0 || number(p,"to")<=number(p,"from"))
+                return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            const auto decision=iam.can(ctx,"nimbus:billing:read",ResourceId(ctx.tenant.raw()),"Billing",{});
+            policy=decision.policyId;
+            if(!decision.allowed) return finish(ErrorCode::Forbidden,method,route,&ctx);
+            if(!services.billing) return finish(ErrorCode::Unavailable,method,route,&ctx);
+            if(auto* real=dynamic_cast<RealCloudEngine*>(engine)) {
+                const auto settled=real->settleUsage(ctx);
+                if(!settled) return finish(settled.code(),method,route,&ctx);
+            }
+            const auto from=number(p,"from"),to=number(p,"to");
+            if(path=="/billing/recompute") {
+                const auto r=services.billing->independentRecompute(ctx.tenant,from,to);
+                return finish(r.code(),method,route,&ctx,r?Json(Json::Object{{"total",r.value()}}):Json());
+            }
+            const auto r=services.billing->invoice(ctx.tenant,from,to);
+            if(!r) return finish(r.code(),method,route,&ctx);
+            if(r.value().tenant!=ctx.tenant) return finish(ErrorCode::Unavailable,method,route,&ctx);
+            if(path=="/billing/invoice.pdf") {
+                const auto pdf=services.billing->renderPdf(r.value());
+                if(pdf.isEmpty() || pdf.size()>384*1024) return finish(ErrorCode::Unavailable,method,route,&ctx);
+                return finish(ErrorCode::Ok,method,route,&ctx,Json::Object{{"pdfBase64",pdf.toBase64()}});
+            }
+            Json::Array lines;
+            for(const auto& line:r.value().lines)
+                lines.emplace_back(Json::Object{{"label",bytes(line.label)},{"quantity",line.quantity},
+                    {"unitPrice",line.unitPrice},{"amount",line.amount}});
+            Json body=Json::Object{{"from",from},{"to",to},{"lines",lines},{"subtotal",r.value().subtotal},
+                {"tax",r.value().tax},{"total",r.value().total},{"verificationDigest",bytes(r.value().verificationDigest)}};
+            if(canonical(body).size()>512*1024) return finish(ErrorCode::Unavailable,method,route,&ctx);
+            return finish(ErrorCode::Ok,method,route,&ctx,body);
+        }
+        if(path=="/secrets" || path.startsWith("/secrets/"))
+            return secrets(e,p,ctx,method,path,route);
+        if(method=="GET" && path=="/snapshot") {
+            if(!keys(p,{"sessionToken"})) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            if(!engine) return finish(ErrorCode::Unavailable,method,route,&ctx);
+            const auto snapshot=engine->snapshot(ctx);
+            if(!snapshot) return finish(snapshot.code(),method,route,&ctx);
+            Json::Array resources,nodes,links;
+            std::set<std::string> visible;
+            for(const auto& item:snapshot.value().resources) {
+                if(item.tenant!=ctx.tenant) continue;
+                const auto decision=iam.can(ctx,"nimbus:resource:read",item.id,toString(item.kind),item.tags);
+                policy=decision.policyId;
+                if(!record(method,"/resources/:id",decision.allowed?ErrorCode::Ok:ErrorCode::Forbidden,&ctx))
+                    return reply(ErrorCode::Unavailable);
+                if(decision.allowed && resources.size()<200) {
+                    visible.insert(item.id.toString());
+                    resources.push_back(resourceBody(item));
+                }
+            }
+            for(const auto& node:snapshot.value().nodes)
+                if(visible.count(node.id)) nodes.emplace_back(Json::Object{{"id",bytes(node.id)},
+                    {"label",bytes(node.label)},{"zone",bytes(node.zone)},{"kind",toString(node.kind)},{"state",int(node.state)}});
+            for(const auto& link:snapshot.value().links)
+                if(visible.count(link.from) && visible.count(link.to))
+                    links.emplace_back(Json::Object{{"from",bytes(link.from)},{"to",bytes(link.to)},{"degraded",link.degraded}});
+            // Global metrics/alerts and host-only topology are intentionally not disclosed.
+            Json body=Json::Object{{"at",snapshot.value().at},{"resources",resources},{"nodes",nodes},{"links",links}};
+            if(canonical(body).size()>512*1024) return finish(ErrorCode::Unavailable,method,route,&ctx);
+            return finish(ErrorCode::Ok,method,route,&ctx,body);
+        }
+        if(method=="POST" && path.startsWith("/resources/") && path.endsWith("/desired")) {
+            if(!keys(p,{"sessionToken","idempotencyKey","desired"}) || !p.count("desired") ||
+               !p.at("desired").integer() || number(p,"desired")<1 || number(p,"desired")>4)
+                return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            const auto id=ResourceId::fromString(path.mid(11,path.size()-19).toStdString());
+            if(!id.isValid()) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            if(!engine) return finish(ErrorCode::Unavailable,method,route,&ctx);
+            const auto resource=engine->getResource(ctx,id);
+            if(!resource) return finish(resource.code(),method,route,&ctx);
+            if(resource.value().tenant!=ctx.tenant) return finish(ErrorCode::NotFound,method,route,&ctx);
+            Capacity requested;
+            if(!authorizationCapacity(resource.value().kind,resource.value().capacity,resource.value().tags,requested))
+                return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            const auto decision=iam.can(ctx,"nimbus:resource:update",id,toString(resource.value().kind),
+                resource.value().tags,requested);
+            policy=decision.policyId;
+            if(!decision.allowed) return finish(ErrorCode::Forbidden,method,route,&ctx);
+            return command(e,p,ctx,method,route,[&](const std::string&) {
+                return reply(engine->setDesiredState(ctx,id,DesiredState(number(p,"desired"))).code());
+            });
+        }
         if(method=="GET" && (path=="/audit" || path=="/audit.csv" || path=="/audit/anomalies")) {
             if(!keys(p,{"sessionToken","from","to","limit"}))
                 return finish(ErrorCode::InvalidArgument,method,route,&ctx);
@@ -456,9 +660,206 @@ struct Server::Impl {
         if(method=="POST" && path=="/resources") return create(e,p,ctx,method,route);
         return finish(ErrorCode::InvalidArgument,method,route,&ctx);
     }
+    Json integrated(const Json::Object& e,const Json::Object& p,const AuthContext& ctx,
+                    const QByteArray& method,const QByteArray& path,const QByteArray& route) {
+        auto* real=dynamic_cast<RealCloudEngine*>(engine);
+        if(!real) return finish(ErrorCode::Unavailable,method,route,&ctx);
+        if(method=="POST" && (path=="/simulation/advance" || path=="/simulation/inject")) {
+            if(!services.simulationOperator.isValid() || ctx.actor!=services.simulationOperator)
+                return finish(ErrorCode::Forbidden,method,route,&ctx);
+            const auto decision=iam.can(ctx,"nimbus:simulation:inject",ResourceId(ctx.tenant.raw()),"Simulation",{});
+            policy=decision.policyId;
+            if(!decision.allowed) return finish(ErrorCode::Forbidden,method,route,&ctx);
+            if(path=="/simulation/inject") {
+                if(!keys(p,{"sessionToken","idempotencyKey","type","subject","detail"}) ||
+                   !p.count("type") || !p.at("type").string() ||
+                   !p.count("subject") || !p.at("subject").string() ||
+                   !p.count("detail") || !p.at("detail").string() ||
+                   text(p,"subject").isEmpty() || text(p,"subject").size()>128 ||
+                   text(p,"detail").size()>4096)
+                    return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+                const auto type=text(p,"type");
+                if(type!="host.failed" && type!="host.recovered" && type!="zone.failed" &&
+                   type!="zone.recovered" && type!="link.latency" && type!="link.loss" &&
+                   type!="load.spike" && type!="load.normal")
+                    return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+                Json detail;
+                if(!parse(text(p,"detail"),detail) || !detail.object())
+                    return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+                SimulationEvent event; event.at=real->clock().now();
+                event.type=type.toStdString(); event.subject=text(p,"subject").toStdString();
+                event.detail=text(p,"detail").toStdString();
+                return command(e,p,ctx,method,route,[&](const std::string&) {
+                    return reply(real->applySimulationEvent(event).code());
+                });
+            }
+            if(!keys(p,{"sessionToken","idempotencyKey","milliseconds"}) || !p.count("milliseconds") ||
+               !p.at("milliseconds").integer() || number(p,"milliseconds")<1 || number(p,"milliseconds")>60000 ||
+               real->clock().now()<0 || real->clock().now()>std::numeric_limits<Tick>::max()-60000)
+                return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            return command(e,p,ctx,method,route,[&](const std::string&) {
+                real->clock().advance(number(p,"milliseconds"));
+                return reply(real->tick(ctx).code());
+            });
+        }
+        const auto parts=path.split('/');
+        if(parts.size()<3 || parts.size()>4) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+        const auto id=ResourceId::fromString(parts[2].toStdString());
+        if(!id.isValid()) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+        const auto resource=real->getResource(ctx,id);
+        if(!resource) return finish(resource.code(),method,route,&ctx);
+        if(resource.value().tenant!=ctx.tenant) return finish(ErrorCode::NotFound,method,route,&ctx);
+        Capacity requested;
+        if(!authorizationCapacity(resource.value().kind,resource.value().capacity,resource.value().tags,requested))
+            return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+        const auto decision=iam.can(ctx,method=="GET"?"nimbus:resource:read":"nimbus:resource:update",
+            id,toString(resource.value().kind),resource.value().tags,requested);
+        policy=decision.policyId;
+        if(!decision.allowed) return finish(ErrorCode::Forbidden,method,route,&ctx);
+        if(parts[1]=="deployments" && method=="GET" && parts.size()==3) {
+            if(!keys(p,{"sessionToken"})) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            const auto r=real->deploymentSnapshot(ctx,id);
+            if(!r) return finish(r.code(),method,route,&ctx);
+            const auto& s=r.value();
+            Json::Array replicas;
+            for(const auto& replica:s.replicas)
+                replicas.emplace_back(Json::Object{{"id",bytes(replica.id.toString())},
+                    {"revision",bytes(replica.revision)},{"observed",int(replica.observed)},{"healthy",replica.healthy}});
+            return finish(ErrorCode::Ok,method,route,&ctx,Json::Object{
+                {"id",bytes(s.id.toString())},{"currentRevision",bytes(s.currentRevision)},{"targetRevision",bytes(s.targetRevision)},
+                {"phase",f4::toString(s.phase)},{"desired",int(s.desired)},{"observed",int(s.observed)},
+                {"desiredInstances",std::int64_t(s.desiredInstances)},{"observedInstances",std::int64_t(s.observedInstances)},
+                {"healthyInstances",std::int64_t(s.healthyInstances)},{"rollbacks",std::int64_t(s.metrics.rollbacks)},
+                {"replicas",replicas}});
+        }
+        if(method!="POST" || parts.size()!=4) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+        if(parts[1]=="networks" && parts[3]=="configure") {
+            if(!keys(p,{"sessionToken","idempotencyKey","cidr"}) || !p.count("cidr") ||
+               !p.at("cidr").string() || text(p,"cidr").isEmpty() || text(p,"cidr").size()>32)
+                return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            return command(e,p,ctx,method,route,[&](const std::string&) {
+                return reply(real->configureNetwork(ctx,id,text(p,"cidr").toStdString()).code());
+            });
+        }
+        if(parts[1]=="networks" && parts[3]=="allocate") {
+            if(!keys(p,{"sessionToken","idempotencyKey","ownerId"}) || !p.count("ownerId") || !p.at("ownerId").string())
+                return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            const auto owner=ResourceId::fromString(text(p,"ownerId").toStdString());
+            if(!owner.isValid()) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            const auto target=real->getResource(ctx,owner);
+            if(!target) return finish(target.code(),method,route,&ctx);
+            if(target.value().tenant!=ctx.tenant) return finish(ErrorCode::NotFound,method,route,&ctx);
+            const auto access=iam.can(ctx,"nimbus:resource:update",owner,toString(target.value().kind),target.value().tags);
+            policy=access.policyId;
+            if(!access.allowed) return finish(ErrorCode::Forbidden,method,route,&ctx);
+            return command(e,p,ctx,method,route,[&](const std::string&) {
+                const auto r=real->allocateAddress(ctx,id,owner);
+                return r?reply(ErrorCode::Ok,Json::Object{{"address",bytes(r.value())}}):reply(r.code());
+            });
+        }
+        if(parts[1]=="deployments" && parts[3]=="revision") {
+            if(!keys(p,{"sessionToken","idempotencyKey","revision"}) || !p.count("revision") ||
+               !p.at("revision").string() || text(p,"revision").isEmpty() || text(p,"revision").size()>128)
+                return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            return command(e,p,ctx,method,route,[&](const std::string&) {
+                return reply(real->requestRevision(ctx,id,text(p,"revision").toStdString()).code());
+            });
+        }
+        if(parts[1]=="deployments" && parts[3]=="load") {
+            if(!keys(p,{"sessionToken","idempotencyKey","percent"}) || !p.count("percent") ||
+               !p.at("percent").integer() || number(p,"percent")<0 || number(p,"percent")>100)
+                return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            return command(e,p,ctx,method,route,[&](const std::string&) {
+                return reply(real->observeLoad(ctx,id,int(number(p,"percent"))).code());
+            });
+        }
+        if(parts[1]=="deployments" && parts[3]=="health") {
+            if(!keys(p,{"sessionToken","idempotencyKey","replicaId","healthy"}) || !p.count("replicaId") ||
+               !p.at("replicaId").string() || !p.count("healthy") ||
+               !std::holds_alternative<bool>(p.at("healthy").value))
+                return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            const auto replica=ResourceId::fromString(text(p,"replicaId").toStdString());
+            if(!replica.isValid()) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            return command(e,p,ctx,method,route,[&](const std::string&) {
+                return reply(real->setReplicaHealth(ctx,id,replica,std::get<bool>(p.at("healthy").value)).code());
+            });
+        }
+        return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+    }
+    Json secrets(const Json::Object& e,const Json::Object& p,const AuthContext& ctx,
+                 const QByteArray& method,const QByteArray& path,const QByteArray& route) {
+        if(!services.secrets) return finish(ErrorCode::Unavailable,method,route,&ctx);
+        if(path=="/secrets" && method=="GET") {
+            if(!keys(p,{"sessionToken"})) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            const auto rows=services.secrets->list(ctx);
+            if(!rows) return finish(rows.code(),method,route,&ctx);
+            Json::Array body;
+            for(const auto& row:rows.value()) {
+                if(row.tenant!=ctx.tenant || body.size()>=200) continue;
+                const auto decision=iam.can(ctx,"nimbus:secret:read",ResourceId(row.id.raw()),"secret",{});
+                policy=decision.policyId;
+                if(!record(method,"/secrets/:id",decision.allowed?ErrorCode::Ok:ErrorCode::Forbidden,&ctx))
+                    return reply(ErrorCode::Unavailable);
+                if(!decision.allowed) continue;
+                body.emplace_back(Json::Object{{"id",bytes(row.id.toString())},{"name",bytes(row.name)},
+                    {"currentVersion",std::int64_t(row.currentVersion)},{"createdAt",row.createdAt},{"rotatedAt",row.rotatedAt}});
+            }
+            return finish(ErrorCode::Ok,method,route,&ctx,body);
+        }
+        if(path=="/secrets" && method=="POST") {
+            if(!keys(p,{"sessionToken","idempotencyKey","name","plaintext"}) ||
+               !p.count("name") || !p.at("name").string() || text(p,"name").isEmpty() || text(p,"name").size()>128 ||
+               !p.count("plaintext") || !p.at("plaintext").string() ||
+               text(p,"plaintext").isEmpty() || text(p,"plaintext").size()>65536)
+                return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            // SecretVault rechecks authoritative IAM. Preflight also gates durable claims.
+            const auto decision=iam.can(ctx,"nimbus:secret:write",ResourceId(ctx.tenant.raw()),"secret",{});
+            policy=decision.policyId;
+            if(!decision.allowed) return finish(ErrorCode::Forbidden,method,route,&ctx);
+            return command(e,p,ctx,method,route,[&](const std::string&) {
+                const auto r=services.secrets->put(ctx,text(p,"name").toStdString(),text(p,"plaintext").toStdString());
+                return r?reply(ErrorCode::Ok,Json::Object{{"id",bytes(r.value().toString())}},201):reply(r.code());
+            },true);
+        }
+        const auto parts=path.split('/');
+        if(parts.size()<3 || parts.size()>4) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+        const auto id=SecretId::fromString(parts[2].toStdString());
+        if(!id.isValid()) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+        if(method=="POST" && parts.size()==4 && parts[3]=="rotate") {
+            if(!keys(p,{"sessionToken","idempotencyKey"})) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            // SecretVault performs authoritative tenant isolation and write authorization.
+            const auto decision=iam.can(ctx,"nimbus:secret:write",ResourceId(id.raw()),"secret",{});
+            policy=decision.policyId;
+            if(!decision.allowed) return finish(ErrorCode::Forbidden,method,route,&ctx);
+            return command(e,p,ctx,method,route,[&](const std::string&) {
+                return reply(services.secrets->rotate(ctx,id).code());
+            },true);
+        }
+        if(method=="GET" && parts.size()==4 && parts[3]=="versions") {
+            if(!keys(p,{"sessionToken"})) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            const auto r=services.secrets->versions(ctx,id);
+            if(!r) return finish(r.code(),method,route,&ctx);
+            Json::Array body;
+            for(const auto& row:r.value()) {
+                if(body.size()>=200) break;
+                body.emplace_back(Json::Object{{"version",std::int64_t(row.version)},{"createdAt",row.createdAt},{"active",row.active}});
+            }
+            return finish(ErrorCode::Ok,method,route,&ctx,body);
+        }
+        if(method=="GET" && parts.size()==3) {
+            if(!keys(p,{"sessionToken","version"}) || (p.count("version") && !p.at("version").integer()) ||
+               number(p,"version")<0 || std::uint64_t(number(p,"version"))>UINT32_MAX)
+                return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            const auto r=services.secrets->get(ctx,id,std::uint32_t(number(p,"version")));
+            if(!r) return finish(r.code(),method,route,&ctx);
+            // Deliberately read-only: plaintext never enters api_commands.
+            return finish(ErrorCode::Ok,method,route,&ctx,Json::Object{{"plaintext",bytes(r.value())}});
+        }
+        return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+    }
     Json create(const Json::Object& e,const Json::Object& p,const AuthContext& ctx,
                 const QByteArray& method,const QByteArray& route) {
-        if(!keys(p,{"sessionToken","idempotencyKey","kind","name","image","flavor","zone","cpuMilli","ramMiB","storageMiB"}))
+        if(!keys(p,{"sessionToken","idempotencyKey","kind","name","image","flavor","zone","cpuMilli","ramMiB","storageMiB","tags"}))
             return finish(ErrorCode::InvalidArgument,method,route,&ctx);
         for(const char* k:{"kind","name","image","flavor","zone"})
             if(p.count(k) && !p.at(k).string()) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
@@ -469,8 +870,23 @@ struct Server::Impl {
         if(kind=="VirtualMachine") spec.kind=ResourceKind::VirtualMachine;
         else if(kind=="Container") spec.kind=ResourceKind::Container;
         else if(kind=="Volume") spec.kind=ResourceKind::Volume;
+        else if(kind=="Network") spec.kind=ResourceKind::Network;
+        else if(kind=="SecurityGroup") spec.kind=ResourceKind::SecurityGroup;
+        else if(kind=="PublicAddress") spec.kind=ResourceKind::PublicAddress;
+        else if(kind=="Deployment") spec.kind=ResourceKind::Deployment;
         else return finish(ErrorCode::InvalidArgument,method,route,&ctx);
         spec.name=text(p,"name").toStdString(); spec.image=text(p,"image").toStdString();
+        for(const char* field:{"cpuMilli","ramMiB","storageMiB"})
+            if(p.count(field) && !p.at(field).integer()) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+        if(p.count("tags")) {
+            if(!p.at("tags").object() || p.at("tags").object()->size()>32)
+                return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            for(const auto& [tag,value]:*p.at("tags").object()) {
+                if(tag.isEmpty() || tag.size()>64 || !value.string() || value.string()->size()>256)
+                    return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+                spec.tags.emplace(tag.toStdString(),value.string()->toStdString());
+            }
+        }
         spec.templateName=text(p,"flavor").toStdString(); spec.availabilityZone=text(p,"zone").toStdString();
         spec.requested={number(p,"cpuMilli",-1),number(p,"ramMiB",-1),number(p,"storageMiB",-1)};
         if(spec.name.empty() || spec.name.size()>128 || spec.image.size()>128 || spec.templateName.size()>128 ||
@@ -478,12 +894,28 @@ struct Server::Impl {
            spec.requested.cpuMilli>1000000000 || spec.requested.ramMiB>1000000000 ||
            spec.requested.storageMiB>1000000000) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
         spec.desired=DesiredState::Present;
-        const auto decision=iam.can(ctx,"nimbus:resource:create",ResourceId(ctx.tenant.raw()),toString(spec.kind),{},spec.requested);
+        Capacity requested;
+        if(!authorizationCapacity(spec.kind,spec.requested,spec.tags,requested))
+            return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+        const auto decision=iam.can(ctx,"nimbus:resource:create",ResourceId(ctx.tenant.raw()),toString(spec.kind),spec.tags,requested);
         policy=decision.policyId;
         if(!decision.allowed)
             return finish(ErrorCode::Forbidden,method,route,&ctx);
         if(!engine || !audit) return finish(ErrorCode::Unavailable,method,route,&ctx);
-        Json::Object business=p; business.erase("sessionToken");
+        return command(e,p,ctx,method,route,[&](const std::string& keyValue) {
+            const auto result=engine->createResource(ctx,spec,keyValue);
+            return result?reply(ErrorCode::Ok,Json::Object{{"id",bytes(result.value().toString())}},201):reply(result.code());
+        });
+    }
+    Json command(const Json::Object& e,const Json::Object& p,const AuthContext& ctx,
+                 const QByteArray& method,const QByteArray& route,
+                 const std::function<Json(const std::string&)>& effect,bool oneUse=false) {
+        const auto key=number(e,"idempotencyKey");
+        if(key==0 || !p.count("idempotencyKey") || !p.at("idempotencyKey").integer() ||
+           number(p,"idempotencyKey")!=key) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+        if(!audit) return reply(ErrorCode::Unavailable);
+        Json::Object business=p; business.erase("sessionToken"); business.erase("plaintext");
+        business.emplace("method",method); business.emplace("path",text(e,"path"));
         business.emplace("actor",bytes(ctx.actor.toString())); // same-tenant actor cannot recover another's response
         const auto fingerprint=QCryptographicHash::hash(canonical(business),QCryptographicHash::Sha256);
         const auto tenant=bytes(ctx.tenant.toString()), idem=QByteArray::number(qlonglong(key));
@@ -494,6 +926,7 @@ struct Server::Impl {
         if(q.next()) {
             if(q.value(0).toByteArray()!=fingerprint) return finish(ErrorCode::Conflict,method,route,&ctx);
             const auto state=q.value(1).toInt();
+            if(oneUse && state==1) return finish(ErrorCode::Conflict,method,route,&ctx);
             if(state!=1 && state!=2) return finish(ErrorCode::Unavailable,method,route,&ctx);
             Json saved;
             if(!parse(q.value(2).toByteArray(),saved)) return finish(ErrorCode::Unavailable,method,route,&ctx);
@@ -524,12 +957,11 @@ struct Server::Impl {
         if(!exec("INSERT INTO api_commands VALUES(?,?,?,0,NULL)",{tenant,idem,fingerprint}))
             return finish(ErrorCode::Unavailable,method,route,&ctx);
         if(!record(method,route,ErrorCode::Ok,&ctx)) return reply(ErrorCode::Unavailable);
-        const auto result=engine->createResource(ctx,spec,(tenant+':'+idem).toStdString());
-        const auto out=result?reply(ErrorCode::Ok,Json::Object{{"id",bytes(result.value().toString())}},201):
-                              reply(result.code());
+        const auto out=effect((tenant+':'+idem).toStdString());
+        const auto resultCode=ErrorCode(number(*out.object(),"code",int(ErrorCode::Unavailable)));
         // Persist credential-free outcome before delivery. Crash before this write
         // remains state0 (uncertain); state2 can redeliver audit, never rerun effect.
-        const auto completion=eventFor(method,route,result.code(),&ctx);
+        const auto completion=eventFor(method,route,resultCode,&ctx);
         if(!db.transaction()) return reply(ErrorCode::Unavailable);
         if(!exec("INSERT INTO api_audit_delivery VALUES(?,?,?)",
                  {tenant,idem,canonical(auditBody(completion))}) ||
@@ -606,6 +1038,11 @@ Server::Server(core::iam::IamService& iam,ISimClock& clock,ICloudEngine* engine,
                QString path,std::map<QByteArray,Credential> credentials,Limits limits,QObject* parent)
     :QObject(parent),d(std::make_unique<Impl>(*this,iam,clock,engine,audit,path,std::move(credentials),limits)) {}
 Server::~Server()=default;
+bool Server::setApplicationServices(ApplicationServices services) {
+    if(d->listener.isListening()) return false;
+    d->services=services;
+    return true;
+}
 bool Server::listen(quint16 p) { return d->valid && d->listener.listen(QHostAddress::LocalHost,p); }
 quint16 Server::port() const { return d->listener.serverPort(); }
 bool Server::ready() const noexcept { return d->valid; }
@@ -646,7 +1083,7 @@ Result<ApiResponse> TcpApiClient::call(const ApiRequest& request) {
             if(size==0 || size>MaxFrame) return Error{ErrorCode::InvalidArgument,""};
             if(input.size()>=qsizetype(size+4)) {
                 Json out;
-                if(!parse(input.mid(4,size),out) || !out.object()) return Error{ErrorCode::InvalidArgument,""};
+                if(!parseResponse(input.mid(4,size),out) || !out.object()) return Error{ErrorCode::InvalidArgument,""};
                 const auto& o=*out.object();
                 const auto b=o.find("body");
                 if(!keys(o,{"status","code","body","requestId"}) || o.size()!=4 || b==o.end() ||

@@ -40,16 +40,23 @@ def main():
         pass
     private(state, directory=True)
     credentials, audit_key = state / "credentials.json", state / "audit.key"
+    vault_key = state / "vault.key"
     existing = list(state.iterdir())
     if not existing:
         write_new(credentials, json.dumps({
             "keyId": "local-preview", "actor": "", "secretHex": secrets.token_hex(32)
         }))
         write_new(audit_key, secrets.token_hex(32))
+        write_new(vault_key, secrets.token_hex(32))
     if not credentials.exists() or not audit_key.exists():
         raise RuntimeError("Profil incomplet : aucune clé existante ne sera remplacée automatiquement.")
     private(credentials)
     private(audit_key)
+    if not vault_key.exists():
+        if (state / "secrets.sqlite").exists():
+            raise RuntimeError("Clé du coffre absente : restaurer vault.key, sans recréer la clé.")
+        write_new(vault_key, secrets.token_hex(32))
+    private(vault_key)
     port = int(os.environ.get("NIMBUS_PREVIEW_PORT", "4545"))
     if not 1 <= port <= 65535:
         raise RuntimeError("Port d'aperçu invalide.")
@@ -63,7 +70,8 @@ def main():
     if env.get("QT_QPA_PLATFORM") in ("offscreen", "minimal"):
         env.pop("QT_QPA_PLATFORM")
     env.update(NIMBUS_STATE_DIR=str(state), NIMBUS_KEY_FILE=str(credentials),
-               NIMBUS_AUDIT_KEY_FILE=str(audit_key), NIMBUS_PORT=str(port))
+               NIMBUS_AUDIT_KEY_FILE=str(audit_key), NIMBUS_VAULT_KEY_FILE=str(vault_key),
+               NIMBUS_PORT=str(port), NIMBUS_DEMO="1")
     env.pop("NIMBUS_BOOTSTRAP", None)
     with credentials.open(encoding="utf-8") as stream:
         profile = json.load(stream)
@@ -95,7 +103,7 @@ def main():
                 time.sleep(0.05)
             else:
                 raise RuntimeError("Délai de démarrage API dépassé.")
-            print("Aperçu réel : IAM et audit. Le moteur cloud de Steve n'est pas intégré.", flush=True)
+            print("Démonstration locale : moteur réel, IAM, audit, coffre et facturation.", flush=True)
             print("Profil privé : " + str(state) + " (aucune clé affichée).", flush=True)
             return subprocess.call([str(console), "--credentials", str(credentials),
                                     "--port", str(port)], env=env)

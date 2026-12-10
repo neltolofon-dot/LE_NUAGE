@@ -34,7 +34,8 @@ const std::vector<std::string> kKnownActions = {
     "nimbus:resource:read",      "nimbus:resource:create",  "nimbus:resource:delete",
     "nimbus:vm:start",           "nimbus:vm:stop",          "nimbus:network:create",
     "nimbus:billing:read",       "nimbus:audit:read",       "nimbus:secret:read",
-    "nimbus:secret:write",
+    "nimbus:secret:write",       "nimbus:resource:update", "nimbus:iam:analyze",
+    "nimbus:simulation:inject",
 };
 
 // Un joker d'action est accepté uniquement sur un namespace connu et jamais sur
@@ -42,7 +43,7 @@ const std::vector<std::string> kKnownActions = {
 const std::vector<std::string> kKnownNamespaces = {
     "nimbus:iam",        "nimbus:iam:policy", "nimbus:iam:role",    "nimbus:iam:session",
     "nimbus:iam:user",   "nimbus:resource",   "nimbus:vm",          "nimbus:network",
-    "nimbus:billing",    "nimbus:audit",      "nimbus:secret",
+    "nimbus:billing",    "nimbus:audit",      "nimbus:secret", "nimbus:simulation",
 };
 
 bool isKnownAction(const std::string& action) {

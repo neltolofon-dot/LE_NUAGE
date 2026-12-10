@@ -1,6 +1,10 @@
 #include "nimbus/api/Server.hpp"
 #include "nimbus/core/audit/AuditLog.hpp"
-#include <QCoreApplication>
+#include "nimbus/api/RealCloudEngine.hpp"
+#include "nimbus/core/billing/Metering.hpp"
+#include "nimbus/core/privileges/PrivilegeAnalyzer.hpp"
+#include "nimbus/core/secretvault/SecretVault.hpp"
+#include <QGuiApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -8,18 +12,23 @@
 #include <QTextStream>
 #include <QTimer>
 #include <unistd.h>
+#include <algorithm>
 
-// Standalone host deliberately has neither a fake cloud engine nor a fake audit.
-// Embed Server with real ICloudEngine/IAuditLog adapters to enable business effects.
+// All services are real, local, thread-confined implementations.
 int main(int argc,char** argv) {
-    QCoreApplication app(argc,argv);
+    if(qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM") &&
+       qEnvironmentVariableIsEmpty("DISPLAY") && qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY"))
+        qputenv("QT_QPA_PLATFORM","offscreen");
+    QGuiApplication app(argc,argv);
     QTextStream err(stderr);
     const QString state=qEnvironmentVariable("NIMBUS_STATE_DIR");
     const QString config=qEnvironmentVariable("NIMBUS_KEY_FILE");
     const QString auditConfig=qEnvironmentVariable("NIMBUS_AUDIT_KEY_FILE");
-    if(state.isEmpty() || config.isEmpty() || auditConfig.isEmpty()) {
+    const QString vaultConfig=qEnvironmentVariable("NIMBUS_VAULT_KEY_FILE");
+    if(state.isEmpty() || config.isEmpty() || auditConfig.isEmpty() || vaultConfig.isEmpty()) {
         err<<"Required: NIMBUS_STATE_DIR (private existing directory), NIMBUS_KEY_FILE (0600 JSON: keyId, actor, secretHex). "
-              "Also required: NIMBUS_AUDIT_KEY_FILE (0600, independent externally provisioned 32-byte raw or 64 hex key).\n";
+              "Also required: NIMBUS_AUDIT_KEY_FILE and NIMBUS_VAULT_KEY_FILE "
+              "(0600, independent externally provisioned 32-byte raw or 64 hex keys).\n";
         return 2;
     }
     const QFileInfo dir(state), info(config);
@@ -69,6 +78,29 @@ int main(int argc,char** argv) {
        auditInfo.canonicalFilePath()==info.canonicalFilePath()) {
         err<<"Invalid or reused audit key.\n"; return 2;
     }
+    const QFileInfo vaultInfo(vaultConfig);
+    if(!vaultInfo.isFile() || vaultInfo.isSymLink() || vaultInfo.ownerId()!=getuid() ||
+       (vaultInfo.permissions()&forbidden) || !(vaultInfo.permissions()&QFile::ReadOwner) ||
+       !(vaultInfo.permissions()&QFile::WriteOwner) || (vaultInfo.permissions()&QFile::ExeOwner)) {
+        err<<"Vault key requires an independent private 0600 regular file.\n"; return 2;
+    }
+    QFile vaultFile(vaultConfig);
+    if(!vaultFile.open(QIODevice::ReadOnly) || vaultFile.size()>64) {
+        err<<"Vault key unavailable.\n"; return 2;
+    }
+    auto vaultKey=vaultFile.readAll();
+    if(vaultKey.size()==64) {
+        const auto decoded=QByteArray::fromHex(vaultKey);
+        if(decoded.size()!=32 || decoded.toHex()!=vaultKey.toLower()) {
+            err<<"Invalid vault key.\n"; return 2;
+        }
+        vaultKey=decoded;
+    }
+    if(vaultKey.size()!=32 || vaultKey==auditKey || vaultKey==secret ||
+       vaultInfo.canonicalFilePath()==info.canonicalFilePath() ||
+       vaultInfo.canonicalFilePath()==auditInfo.canonicalFilePath()) {
+        err<<"Invalid or reused vault key.\n"; return 2;
+    }
     nimbus::contracts::ManualSimClock clock(QDateTime::currentMSecsSinceEpoch());
     try {
         nimbus::core::iam::IamService iam(QDir(state).filePath("iam.sqlite"),clock);
@@ -100,6 +132,39 @@ int main(int argc,char** argv) {
             return 0;
         }
         if(!actor.isValid() || !iam.store().userById(actor)) { err<<"Unknown configured actor; local provisioning required.\n"; return 2; }
+        const auto configuredUser=iam.store().userById(actor);
+        if(!configuredUser) { err<<"Configured actor unavailable.\n"; return 2; }
+        const auto tenant=configuredUser.value().tenant;
+        // Explicit trusted local opt-in, never a network grant or tenant parameter.
+        if(qEnvironmentVariable("NIMBUS_DEMO")=="1") {
+            const auto policies=iam.store().policies();
+            if(!policies) { err<<"Demo policy lookup failed.\n"; return 2; }
+            bool provisioned=false;
+            for(const auto& p:policies.value())
+                if(p.tenant==tenant && p.name=="local-engine-demo" &&
+                   std::find(p.attachedUsers.begin(),p.attachedUsers.end(),actor)!=p.attachedUsers.end())
+                    provisioned=true;
+            if(!provisioned) {
+                using Json=nimbus::api::Json;
+                const auto userText=QByteArray::fromStdString(actor.toString());
+                const auto tenantText=QByteArray::fromStdString(tenant.toString());
+                const Json policy=Json::Object{
+                    {"version","2026-10-01"},{"name","local-engine-demo"},
+                    {"attachedUsers",Json::Array{userText}},{"attachedRoles",Json::Array{}},
+                    {"statements",Json::Array{Json::Object{
+                        {"sid","local-demo-operations"},{"effect","Allow"},
+                        {"actions",Json::Array{"nimbus:resource:read","nimbus:resource:create",
+                            "nimbus:resource:update","nimbus:audit:read","nimbus:iam:analyze",
+                            "nimbus:iam:policy:write",
+                            "nimbus:billing:read","nimbus:secret:write","nimbus:secret:read",
+                            "nimbus:simulation:inject"}},
+                        {"resources",Json::Array{QByteArray("nimbus:tenant/")+tenantText+"/*"}},
+                        {"conditions",Json::Array{}}}}}};
+                if(!iam.bootstrapPolicy(tenant,nimbus::api::canonical(policy))) {
+                    err<<"Local demo permissions refused.\n"; return 2;
+                }
+            }
+        }
         iam.sealBootstrap();
         QTimer timer;
         QObject::connect(&timer,&QTimer::timeout,&app,[&] {
@@ -112,13 +177,32 @@ int main(int argc,char** argv) {
         if(!audit.ready() || !verified || verified.value()!=0) {
             err<<"Audit journal verification failed.\n"; return 2;
         }
-        nimbus::api::Server server(iam,clock,nullptr,&audit,QDir(state).filePath("api.sqlite"),
+        nimbus::core::billing::Meter meter(QDir(state).filePath("billing.sqlite"),clock);
+        nimbus::core::billing::BillingEngine billing(QDir(state).filePath("billing.sqlite"),meter);
+        nimbus::contracts::RandomIdGenerator ids;
+        nimbus::contracts::ManualSimClock simulationClock(0);
+        nimbus::api::RealCloudEngine engine(QDir(state).filePath("engine.sqlite"),
+                                           simulationClock,ids,&billing,&meter,&audit);
+        nimbus::core::privileges::PrivilegeAnalyzer privileges(iam.store());
+        nimbus::core::secrets::SecretStore secrets(QDir(state).filePath("secrets.sqlite"),
+                                                 vaultKey,clock,iam);
+        secrets.setAuditSink(&audit);
+        if(qEnvironmentVariable("NIMBUS_DEMO")=="1") {
+            const auto seeded=engine.seedDemoTenant(tenant,"local");
+            if(!seeded) { err<<"Persistent demo provisioning failed.\n"; return 2; }
+        }
+        nimbus::api::Server server(iam,clock,&engine,&audit,QDir(state).filePath("api.sqlite"),
                                   {{key,{actor,secret}}});
+        nimbus::api::ApplicationServices services{&secrets,&privileges,&billing,{}};
+        if(qEnvironmentVariable("NIMBUS_DEMO")=="1") services.simulationOperator=actor;
+        if(!server.setApplicationServices(services)) {
+            err<<"Application services configuration failed.\n"; return 2;
+        }
         bool ok=false;
         const auto configuredPort=qEnvironmentVariable("NIMBUS_PORT","4545").toUShort(&ok);
         if(!ok || !server.listen(configuredPort)) { err<<"API startup refused.\n"; return 2; }
         err<<"Loopback API listening on "<<server.port()
-           <<"; real audit enabled, cloud engine unavailable.\n";
+           <<"; real engine, IAM, audit, vault and billing enabled.\n";
         err.flush();
         return app.exec();
     } catch(...) { err<<"API initialization unavailable.\n"; return 2; }
