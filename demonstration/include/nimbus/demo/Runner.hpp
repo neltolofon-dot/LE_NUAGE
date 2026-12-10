@@ -8,6 +8,8 @@
 namespace nimbus::demo {
 struct Options {
     std::uint64_t seed = 20261209;
+    std::string flavor = "standard-1";
+    std::string faultHost;
 };
 struct Evidence {
     std::string category;

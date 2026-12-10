@@ -12,6 +12,7 @@
 
 #include <atomic>
 #include <limits>
+#include <map>
 
 namespace nimbus::core::billing {
 using namespace contracts;
@@ -324,29 +325,71 @@ Result<Invoice> BillingEngine::invoice(const TenantId& tenant, Tick from, Tick t
     result.tenant = tenant;
     result.periodStart = from;
     result.periodEnd = to;
-    const std::int64_t cpuUnits = cpu / 60;
-    const std::int64_t storageUnits = storage / 3600;
-    const std::int64_t trafficUnits = traffic / 10;
-    // With nonnegative int64 raw totals, these fixed rates bound products by
-    // max/60*8, max/3600*3 and max/10*2 respectively (all below max).
-    const auto cpuBase = checkedProduct(std::min<std::int64_t>(cpuUnits, 60), Rates::cpuUnitPrice);
-    const auto cpuTier = checkedProduct(std::max<std::int64_t>(0, cpuUnits - 60), Rates::cpuTierPrice);
-    const auto storageBase = checkedProduct(std::min<std::int64_t>(storageUnits, 1), Rates::storageUnitPrice);
-    const auto storageTier = checkedProduct(std::max<std::int64_t>(0, storageUnits - 1), Rates::storageTierPrice);
-    const auto trafficBase = checkedProduct(std::min<std::int64_t>(trafficUnits, 10), Rates::trafficUnitPrice);
-    const auto trafficTier = checkedProduct(std::max<std::int64_t>(0, trafficUnits - 10), Rates::trafficTierPrice);
-    result.lines.push_back({"cpu-seconds/60-palier-1", std::min<std::int64_t>(cpuUnits, 60),
-                            Rates::cpuUnitPrice, cpuBase});
-    result.lines.push_back({"cpu-seconds/60-palier-2", std::max<std::int64_t>(0, cpuUnits - 60),
-                            Rates::cpuTierPrice, cpuTier});
-    result.lines.push_back({"stockage-MiB-h-palier-1", std::min<std::int64_t>(storageUnits, 1),
-                            Rates::storageUnitPrice, storageBase});
-    result.lines.push_back({"stockage-MiB-h-palier-2", std::max<std::int64_t>(0, storageUnits - 1),
-                            Rates::storageTierPrice, storageTier});
-    result.lines.push_back({"trafic-MiB/10-palier-1", std::min<std::int64_t>(trafficUnits, 10),
-                            Rates::trafficUnitPrice, trafficBase});
-    result.lines.push_back({"trafic-MiB/10-palier-2", std::max<std::int64_t>(0, trafficUnits - 10),
-                            Rates::trafficTierPrice, trafficTier});
+    struct TemplateUsage {
+        std::int64_t cpu = 0;
+        std::int64_t storage = 0;
+        std::int64_t traffic = 0;
+    };
+    std::map<std::string, TemplateUsage> templates;
+    for (const auto& event : events) {
+        if (event.tenant != tenant) continue;
+        const auto name = event.templateName.empty() ? std::string("default") : event.templateName;
+        auto& usage = templates[name];
+        usage.cpu += event.cpuSeconds;
+        usage.storage += event.storageMiBSeconds;
+        usage.traffic += event.trafficMiB;
+    }
+    // The tier thresholds stay global. Units are claimed per template from its
+    // own exact integer total, then assigned in lexicographic template order so
+    // the invoice is deterministic while totals remain identical to the former
+    // aggregate calculation. Rounding remainder units are assigned in the same
+    // stable order to templates that actually contributed usage.
+    const auto appendMetric = [&result](const std::map<std::string, TemplateUsage>& usageRows,
+                                        std::int64_t TemplateUsage::*member, std::int64_t divisor,
+                                        std::int64_t threshold, Money basePrice, Money tierPrice,
+                                        const char* metric) {
+        std::int64_t rawTotal = 0;
+        for (const auto& entry : usageRows) rawTotal += entry.second.*member;
+        const std::int64_t totalUnits = rawTotal / divisor;
+        std::map<std::string, std::int64_t> units;
+        std::int64_t claimed = 0;
+        for (const auto& entry : usageRows) {
+            const auto value = entry.second.*member / divisor;
+            units[entry.first] = value;
+            claimed += value;
+        }
+        std::int64_t remainder = totalUnits - claimed;
+        for (auto& [name, value] : units) {
+            if (remainder <= 0) break;
+            if (usageRows.at(name).*member == 0) continue;
+            ++value;
+            --remainder;
+        }
+        std::int64_t remainingBase = threshold;
+        for (const auto& [name, value] : units) {
+            if (value <= 0) continue;
+            const auto baseQuantity = std::min(value, remainingBase);
+            remainingBase -= baseQuantity;
+            const auto tierQuantity = value - baseQuantity;
+            const auto label = [&](int tier) {
+                QString pattern = QStringLiteral("gabarit %1 · %2 palier %3");
+                return pattern.arg(QString::fromStdString(name), QString::fromLatin1(metric))
+                    .arg(tier).toStdString();
+            };
+            if (baseQuantity > 0)
+                result.lines.push_back({label(1), baseQuantity, basePrice,
+                                        checkedProduct(baseQuantity, basePrice)});
+            if (tierQuantity > 0)
+                result.lines.push_back({label(2), tierQuantity, tierPrice,
+                                        checkedProduct(tierQuantity, tierPrice)});
+        }
+    };
+    appendMetric(templates, &TemplateUsage::cpu, 60, 60, Rates::cpuUnitPrice,
+                 Rates::cpuTierPrice, "cpu-seconds/60");
+    appendMetric(templates, &TemplateUsage::storage, 3600, 1, Rates::storageUnitPrice,
+                 Rates::storageTierPrice, "stockage-MiB-h");
+    appendMetric(templates, &TemplateUsage::traffic, 10, 10, Rates::trafficUnitPrice,
+                 Rates::trafficTierPrice, "trafic-MiB/10");
     for (const auto& line : result.lines)
         result.subtotal = checkedAdd(result.subtotal, line.amount);
     result.tax = checkedAdd(checkedProduct(result.subtotal / 100, Rates::taxPercent),

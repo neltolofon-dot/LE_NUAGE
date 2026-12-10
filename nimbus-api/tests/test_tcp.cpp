@@ -8,7 +8,10 @@
 #include <QCryptographicHash>
 #include <QSqlQuery>
 #include <QFile>
+#include <deque>
+#include <functional>
 #include <future>
+#include <mutex>
 #include "nimbus/api/Server.hpp"
 #include "nimbus/core/iam/SecureToken.hpp"
 #include "nimbus/core/audit/AuditLog.hpp"
@@ -66,6 +69,25 @@ struct TestAudit final : IAuditLog {
     Result<std::size_t> verifyChain() const override { return real.verifyChain(); }
 };
 struct Local : QObject {
+    Q_OBJECT
+public:
+    // Jobs cross the thread boundary through this mutex-protected mailbox.
+    // Qt's event queue only wakes the worker; it never carries user data, so
+    // the happens-before edge is visible to ThreadSanitizer.
+    std::mutex mailboxMutex;
+    std::deque<std::function<void()>> mailbox;
+    Q_INVOKABLE void drainMailbox() {
+        for (;;) {
+            std::function<void()> job;
+            {
+                std::lock_guard<std::mutex> lock(mailboxMutex);
+                if (mailbox.empty()) return;
+                job = std::move(mailbox.front());
+                mailbox.pop_front();
+            }
+            job();
+        }
+    }
     QTemporaryDir dir;
     ManualSimClock clock{100000};
     IamService iam{dir.filePath("iam.sqlite"),clock};
@@ -120,7 +142,22 @@ struct Fixture {
         auto ready=worker.promise.get_future(); worker.start(); local=ready.get();
         control([&] { port=local->server->port(); secret=local->secret; });
     }
-    template<typename F> void control(F f) { QMetaObject::invokeMethod(local,f,Qt::BlockingQueuedConnection); }
+    template<typename F> void control(F f) {
+        std::promise<void> done;
+        auto ready=done.get_future();
+        std::exception_ptr error;
+        {
+            std::lock_guard<std::mutex> lock(local->mailboxMutex);
+            local->mailbox.emplace_back([&]{
+                try { f(); } catch(...) { error=std::current_exception(); }
+                done.set_value();
+            });
+        }
+        if(!QMetaObject::invokeMethod(local,"drainMailbox",Qt::QueuedConnection))
+            throw std::runtime_error("worker unavailable");
+        ready.get();
+        if(error) std::rethrow_exception(error);
+    }
     void restart() { control([&] { local->restart(); port=local->server->port(); }); }
     ApiRequest request(const char* method,const QByteArray& path,const Json::Object& params={},const char* key="alpha") {
         ApiRequest r; r.method=method; r.path=path.toStdString(); r.body=canonical(params).toStdString();

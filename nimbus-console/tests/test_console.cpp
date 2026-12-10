@@ -66,6 +66,48 @@ private slots:
         topology.render(&image);
         QVERIFY(!image.isNull());
     }
+
+    void topologyRendersServerNodesLinksAndFlows() {
+        using namespace nimbus::console;
+        ResourceRow vm;
+        vm.id = QStringLiteral("vm-1"); vm.name = QStringLiteral("web");
+        vm.kind = QStringLiteral("VirtualMachine"); vm.observed = QStringLiteral("2");
+        vm.zone = QStringLiteral("harmattan-a"); vm.host = QStringLiteral("host-1");
+        vm.securityGroup = QStringLiteral("sg-1");
+        ResourceRow group;
+        group.id = QStringLiteral("sg-1"); group.name = QStringLiteral("web-sg");
+        group.kind = QStringLiteral("SecurityGroup"); group.observed = QStringLiteral("2");
+        group.zone = QStringLiteral("harmattan-a");
+        TopologyNode host;
+        host.id = QStringLiteral("host-1"); host.label = QStringLiteral("compute-1");
+        host.kind = QStringLiteral("Host"); host.zone = QStringLiteral("harmattan-a");
+        host.state = 2;
+        TopologyLink placement{QStringLiteral("vm-1"), QStringLiteral("host-1"),
+                               QStringLiteral("placement"), false};
+        TopologyLink attachment{QStringLiteral("vm-1"), QStringLiteral("sg-1"),
+                                QStringLiteral("security-group"), false};
+        TopologyFlow flow;
+        flow.at = 10; flow.resource = QStringLiteral("vm-1"); flow.subject = QStringLiteral("sg-1");
+        flow.protocol = QStringLiteral("tcp"); flow.port = 443;
+        flow.remote = QStringLiteral("10.99.0.2"); flow.ingress = true; flow.allowed = true;
+        TopologyWidget topology;
+        topology.resize(800, 420);
+        topology.setTopology({vm, group}, {host}, {placement, attachment}, {flow});
+        QCOMPARE(topology.nodeLabel(QStringLiteral("host-1")), QStringLiteral("compute-1"));
+        QCOMPARE(topology.nodeKind(QStringLiteral("sg-1")), QStringLiteral("SecurityGroup"));
+        QCOMPARE(topology.nodeZone(QStringLiteral("vm-1")), QStringLiteral("harmattan-a"));
+        QCOMPARE(topology.nodeState(QStringLiteral("host-1")), 2);
+        topology.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&topology));
+        QImage image(topology.size(), QImage::Format_ARGB32);
+        topology.render(&image);
+        QVERIFY(!image.isNull());
+        QTest::keyClick(&topology, Qt::Key_Right);
+        QVERIFY(!topology.selectedId().isEmpty());
+        topology.setTopology({}, {}, {}, {});
+        topology.render(&image);
+        QVERIFY(!image.isNull());
+    }
 };
 
 QTEST_MAIN(ConsolePreviewTest)

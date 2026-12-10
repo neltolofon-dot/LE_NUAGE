@@ -4,6 +4,10 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
+#include <deque>
+#include <functional>
+#include <future>
+#include <mutex>
 #include <QFile>
 #include <future>
 #include "nimbus/api/Server.hpp"
@@ -38,6 +42,24 @@ QByteArray field(const ApiResponse& response,const char* key) {
     return *json.object()->at(key).string();
 }
 struct Local final : QObject {
+    Q_OBJECT
+public:
+    // All handoffs use this mutex-protected mailbox; Qt only delivers the wake
+    // call, keeping the shared-state edge visible to ThreadSanitizer.
+    std::mutex mailboxMutex;
+    std::deque<std::function<void()>> mailbox;
+    Q_INVOKABLE void drainMailbox() {
+        for (;;) {
+            std::function<void()> job;
+            {
+                std::lock_guard<std::mutex> lock(mailboxMutex);
+                if (mailbox.empty()) return;
+                job = std::move(mailbox.front());
+                mailbox.pop_front();
+            }
+            job();
+        }
+    }
     QTemporaryDir dir;
     ManualSimClock clock{100000};
     ManualSimClock authClock{100000};
@@ -109,7 +131,22 @@ struct Fixture {
         auto ready=worker.ready.get_future(); worker.start(); local=ready.get();
         control([&] { port=local->server->port(); secret=local->secret; });
     }
-    template<class F> void control(F f) { QMetaObject::invokeMethod(local,f,Qt::BlockingQueuedConnection); }
+    template<class F> void control(F f) {
+        std::promise<void> done;
+        auto ready=done.get_future();
+        std::exception_ptr error;
+        {
+            std::lock_guard<std::mutex> lock(local->mailboxMutex);
+            local->mailbox.emplace_back([&]{
+                try { f(); } catch(...) { error=std::current_exception(); }
+                done.set_value();
+            });
+        }
+        if(!QMetaObject::invokeMethod(local,"drainMailbox",Qt::QueuedConnection))
+            throw std::runtime_error("worker unavailable");
+        ready.get();
+        if(error) std::rethrow_exception(error);
+    }
     ApiResponse call(const char* method,const QByteArray& path,Json::Object params={},const char* key="alpha",unsigned idem=0) {
         ApiRequest request; request.method=method; request.path=path.toStdString();
         request.body=canonical(params).toStdString(); request.keyId=key;
@@ -361,6 +398,98 @@ private slots:
         const auto refused=f.call("POST","/resources",impossible,"alpha",55);
         QVERIFY(refused.status>=400);
         QCOMPARE(f.call("GET","/resources",{{"sessionToken",token}}).body,before.body);
+    }
+    void realSnapshotExposesRealTopologyAndPersistedFlows() {
+        Fixture f; const auto token=f.login();
+        auto group=f.creation(token,70);
+        group["kind"]="SecurityGroup"; group["name"]="tcp-group";
+        group["cpuMilli"]=0; group["ramMiB"]=0; group["storageMiB"]=0;
+        const auto groupCreated=f.call("POST","/resources",group,"alpha",70);
+        QCOMPARE(groupCreated.status,201);
+        const auto groupId=field(groupCreated,"id");
+        const Json::Object rule{{"ingress",true},{"protocol","tcp"},
+            {"portFrom",443},{"portTo",443},{"cidr","10.99.0.0/30"},{"stateful",true}};
+        QCOMPARE(f.call("POST","/security-groups/"+groupId+"/configure",
+            {{"sessionToken",token},{"idempotencyKey",71},{"rules",Json::Array{rule}}},"alpha",71).status,200);
+
+        auto network=f.creation(token,72);
+        network["kind"]="Network"; network["name"]="tcp-topology-network";
+        network["tags"]=Json::Object{{"nimbus/cidr","10.99.0.0/30"}};
+        network["cpuMilli"]=0; network["ramMiB"]=0; network["storageMiB"]=0;
+        const auto networkCreated=f.call("POST","/resources",network,"alpha",72);
+        QCOMPARE(networkCreated.status,201);
+        const auto networkId=field(networkCreated,"id");
+        QCOMPARE(f.call("POST","/networks/"+networkId+"/configure",
+            {{"sessionToken",token},{"idempotencyKey",73},{"cidr","10.99.0.0/30"}},"alpha",73).status,200);
+
+        auto machine=f.creation(token,74);
+        machine["name"]="tcp-topology-vm";
+        machine["tags"]=Json::Object{{"nimbus/securityGroup",groupId}};
+        const auto machineCreated=f.call("POST","/resources",machine,"alpha",74);
+        QCOMPARE(machineCreated.status,201);
+        const auto vmId=field(machineCreated,"id");
+        QCOMPARE(f.call("POST","/networks/"+networkId+"/allocate",
+            {{"sessionToken",token},{"idempotencyKey",75},{"ownerId",vmId}},"alpha",75).status,200);
+
+        const auto traffic=[&](int port,unsigned key) {
+            return f.call("POST","/resources/"+vmId+"/traffic",{{"sessionToken",token},
+                {"idempotencyKey",std::int64_t(key)}, {"ingress",true},{"protocol","tcp"},
+                {"port",port},{"remote","10.99.0.2"}},"alpha",key);
+        };
+        const auto allowed=traffic(443,76);
+        QCOMPARE(allowed.status,200);
+        QCOMPARE(std::get<bool>(decode(allowed).object()->at("allowed").value), true);
+        const auto denied=traffic(22,77);
+        QCOMPARE(denied.status,200);
+        QCOMPARE(std::get<bool>(decode(denied).object()->at("allowed").value), false);
+
+        qsizetype persisted=0;
+        const auto inspect=[&](const QByteArray& body) {
+            const auto document=QJsonDocument::fromJson(body).object();
+            const auto nodes=document.value("nodes").toArray();
+            const auto links=document.value("links").toArray();
+            const auto flows=document.value("flows").toArray();
+            auto nodeId=[&](const QByteArray& id) {
+                for(const auto& node:nodes) if(node.toObject().value("id").toString().toUtf8()==id) return true;
+                return false;
+            };
+            auto link=[&](const QByteArray& from,const QByteArray& to) {
+                for(const auto& value:links) {
+                    const auto item=value.toObject();
+                    if(item.value("from").toString().toUtf8()==from &&
+                       item.value("to").toString().toUtf8()==to) return true;
+                }
+                return false;
+            };
+            QVERIFY(nodeId(groupId)); QVERIFY(nodeId(networkId));
+            QVERIFY(link(vmId,groupId)); QVERIFY(link(networkId,vmId));
+            bool allowedFlow=false, deniedFlow=false;
+            for(const auto& value:flows) {
+                const auto item=value.toObject();
+                if(item.value("resource").toString().toUtf8()!=vmId) continue;
+                if(item.value("port").toInt()==443 && item.value("allowed").toBool()) allowedFlow=true;
+                if(item.value("port").toInt()==22 && !item.value("allowed").toBool()) deniedFlow=true;
+            }
+            QVERIFY(allowedFlow); QVERIFY(deniedFlow);
+            persisted=flows.size();
+        };
+        const auto snapshot=f.call("GET","/snapshot",{{"sessionToken",token}});
+        QCOMPARE(snapshot.status,200);
+        inspect(bytes(snapshot.body));
+        QVERIFY(persisted>=2);
+
+        f.restart(false);
+        const auto restartedToken=f.login();
+        const auto restarted=f.call("GET","/snapshot",{{"sessionToken",restartedToken}});
+        QCOMPARE(restarted.status,200);
+        inspect(bytes(restarted.body));
+        QCOMPARE(persisted,qsizetype{2});
+
+        const auto foreignToken=f.login("beta");
+        const auto foreign=f.call("GET","/snapshot",{{"sessionToken",foreignToken}},"beta");
+        QCOMPARE(foreign.status,200);
+        QVERIFY(!bytes(foreign.body).contains(vmId));
+        QCOMPARE(QJsonDocument::fromJson(bytes(foreign.body)).object().value("flows").toArray().size(),qsizetype{0});
     }
     void realPrivilegesSecretsAndBilling() {
         Fixture f; const auto token=f.login(), denied=f.login("denied"), foreign=f.login("beta");

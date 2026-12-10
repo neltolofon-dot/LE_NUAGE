@@ -66,12 +66,17 @@ Json sessionBody(const core::iam::SessionRecord& s) {
                         {"expiresAt",s.expiresAt}};
 }
 Json resourceBody(const ResourceSnapshot& s) {
+    Json::Object tagObject;
+    for(const auto& [key,value]:s.tags) tagObject.emplace(bytes(key),bytes(value));
+    const Json tags{tagObject};
     return Json::Object{{"id",bytes(s.id.toString())},{"name",bytes(s.name)},
                         {"kind",toString(s.kind)},{"desired",int(s.desired)},{"observed",int(s.observed)},
-                        {"tenant",bytes(s.tenant.toString())},{"zone",bytes(s.zone)},
+                        {"tenant",bytes(s.tenant.toString())},
+                        {"project",s.project?bytes(s.project->toString()):QByteArray()},
+                        {"zone",bytes(s.zone)},
                         {"host",s.host?bytes(s.host->toString()):QByteArray()},
                         {"cpuMilli",s.capacity.cpuMilli},{"ramMiB",s.capacity.ramMiB},
-                        {"storageMiB",s.capacity.storageMiB}};
+                        {"storageMiB",s.capacity.storageMiB},{"tags",tags}};
 }
 // Authorization reserves worst-case autoscale plus rollout surge, without
 // modifying the per-replica capacity consumed by the engine.
@@ -200,7 +205,8 @@ struct Server::Impl {
              "CREATE TABLE IF NOT EXISTS api_audit_delivery(tenant TEXT NOT NULL,key TEXT NOT NULL,payload BLOB NOT NULL,PRIMARY KEY(tenant,key))",
              "CREATE TABLE IF NOT EXISTS api_audit_meta(id INTEGER PRIMARY KEY CHECK(id=1),version INTEGER NOT NULL)",
              "INSERT OR IGNORE INTO api_audit_meta VALUES(1,1)",
-            "CREATE TABLE IF NOT EXISTS api_commands(tenant TEXT NOT NULL,key TEXT NOT NULL,fingerprint BLOB NOT NULL,state INTEGER NOT NULL,response BLOB,PRIMARY KEY(tenant,key))"})
+            "CREATE TABLE IF NOT EXISTS api_commands(tenant TEXT NOT NULL,key TEXT NOT NULL,fingerprint BLOB NOT NULL,state INTEGER NOT NULL,response BLOB,PRIMARY KEY(tenant,key))",
+            "CREATE TABLE IF NOT EXISTS api_flows(id INTEGER PRIMARY KEY AUTOINCREMENT,tenant TEXT NOT NULL,at INTEGER NOT NULL,resource TEXT NOT NULL,subject TEXT NOT NULL,ingress INTEGER NOT NULL,protocol TEXT NOT NULL,port INTEGER NOT NULL,remote TEXT NOT NULL,allowed INTEGER NOT NULL)"})
             if(!exec(sql)) return;
         QSqlQuery q(db);
         if(!q.exec("SELECT version FROM api_audit_meta WHERE id=1") ||
@@ -229,6 +235,21 @@ struct Server::Impl {
         QSqlQuery q(db); if(!q.prepare(sql)) return false;
         for(const auto& v:args) q.addBindValue(v);
         return q.exec();
+    }
+    bool recordFlow(const TenantId& tenant,const ResourceId& resource,const ResourceId& subject,
+                    bool ingress,const std::string& protocol,int port,const std::string& remote,
+                    bool allowed) {
+        if(!tenant.isValid() || !resource.isValid() || !subject.isValid() ||
+           port<0 || port>65535 || protocol.size()>8 || remote.size()>64) return false;
+        const auto key=bytes(tenant.toString());
+        if(!exec("INSERT INTO api_flows(tenant,at,resource,subject,ingress,protocol,port,remote,allowed) "
+                 "VALUES(?,?,?,?,?,?,?,?,?)",
+                 {key,qlonglong(clock.now()),bytes(resource.toString()),bytes(subject.toString()),
+                  int(ingress),QString::fromStdString(protocol),port,QString::fromStdString(remote),
+                  int(allowed)})) return false;
+        return exec("DELETE FROM api_flows WHERE tenant=? AND id NOT IN "
+                    "(SELECT id FROM api_flows WHERE tenant=? ORDER BY id DESC LIMIT 512)",
+                    {key,key});
     }
     qlonglong count(const QString& table) {
         QSqlQuery q(db);
@@ -568,8 +589,8 @@ struct Server::Impl {
             if(!engine) return finish(ErrorCode::Unavailable,method,route,&ctx);
             const auto snapshot=engine->snapshot(ctx);
             if(!snapshot) return finish(snapshot.code(),method,route,&ctx);
-            Json::Array resources,nodes,links;
-            std::set<std::string> visible,hosts;
+            Json::Array resources,nodes,links,flows;
+            std::set<std::string> visible,hosts,zones;
             for(const auto& item:snapshot.value().resources) {
                 if(item.tenant!=ctx.tenant) continue;
                 const auto decision=iam.can(ctx,"nimbus:resource:read",item.id,toString(item.kind),item.tags);
@@ -578,20 +599,48 @@ struct Server::Impl {
                     return reply(ErrorCode::Unavailable);
                 if(decision.allowed && resources.size()<200) {
                     visible.insert(item.id.toString());
+                    if(!item.zone.empty()) zones.insert(item.zone);
                     if(item.host) hosts.insert(item.host->toString());
                     resources.push_back(resourceBody(item));
                 }
             }
             for(const auto& node:snapshot.value().nodes)
-                if(visible.count(node.id) || (node.kind==ResourceKind::Host && hosts.count(node.id)))
+                if(visible.count(node.id) || (node.kind==ResourceKind::Host && hosts.count(node.id))) {
+                    if(!node.zone.empty()) zones.insert(node.zone);
                     nodes.emplace_back(Json::Object{{"id",bytes(node.id)},
                     {"label",bytes(node.label)},{"zone",bytes(node.zone)},{"kind",toString(node.kind)},{"state",int(node.state)}});
+                }
             for(const auto& link:snapshot.value().links)
                 if((visible.count(link.from) && (visible.count(link.to) || hosts.count(link.to))) ||
-                   (visible.count(link.to) && hosts.count(link.from)))
-                    links.emplace_back(Json::Object{{"from",bytes(link.from)},{"to",bytes(link.to)},{"degraded",link.degraded}});
+                   (visible.count(link.to) && hosts.count(link.from)) ||
+                   (zones.count(link.from) && zones.count(link.to)))
+                    links.emplace_back(Json::Object{{"from",bytes(link.from)},{"to",bytes(link.to)},
+                        {"label",bytes(link.label)},{"degraded",link.degraded}});
+            // Flow decisions come from real engine evaluations persisted in this
+            // API database; a restart never turns them into invented history.
+            if(QSqlQuery flowQuery(db); flowQuery.prepare(QStringLiteral(
+                   "SELECT at,resource,subject,ingress,protocol,port,remote,allowed FROM api_flows "
+                   "WHERE tenant=? ORDER BY at DESC,id DESC LIMIT 64"))) {
+                flowQuery.addBindValue(bytes(ctx.tenant.toString()));
+                if(flowQuery.exec()) {
+                    while(flowQuery.next() && flows.size()<64) {
+                        const auto resource=flowQuery.value(1).toString().toStdString();
+                        const auto subject=flowQuery.value(2).toString().toStdString();
+                        if(!visible.count(resource) && !visible.count(subject)) continue;
+                        flows.emplace_back(Json::Object{{"at",static_cast<std::int64_t>(flowQuery.value(0).toLongLong())},
+                            {"resource",QByteArray::fromStdString(resource)},
+                            {"subject",QByteArray::fromStdString(subject)},
+                            {"ingress",flowQuery.value(3).toInt()!=0},
+                            {"protocol",flowQuery.value(4).toString().toUtf8()},
+                            {"port",flowQuery.value(5).toInt()},
+                            {"remote",flowQuery.value(6).toString().toUtf8()},
+                            {"allowed",flowQuery.value(7).toInt()!=0}});
+                    }
+                }
+            }
             // Global metrics/alerts and host-only topology are intentionally not disclosed.
-            Json body=Json::Object{{"at",snapshot.value().at},{"resources",resources},{"nodes",nodes},{"links",links}};
+            Json body=Json::Object{{"at",snapshot.value().at},{"resources",resources},{"nodes",nodes},
+                                   {"links",links},{"flows",flows}};
             if(canonical(body).size()>512*1024) return finish(ErrorCode::Unavailable,method,route,&ctx);
             return finish(ErrorCode::Ok,method,route,&ctx,body);
         }
@@ -1103,6 +1152,7 @@ struct Server::Impl {
         if((parts[1]=="security-groups" && parts[3]=="evaluate") ||
            (parts[1]=="resources" && parts[3]=="traffic")) {
             const bool traffic=parts[1]=="resources";
+            ResourceId trafficGroup;
             if(traffic) {
                 if(resource.value().kind!=ResourceKind::VirtualMachine ||
                    resource.value().desired==DesiredState::Absent)
@@ -1113,6 +1163,7 @@ struct Server::Impl {
                 const auto groupId=ResourceId::fromString(tag->second);
                 if(!groupId.isValid() || tag->second!=groupId.toString())
                     return finish(ErrorCode::StorageFailure,method,route,&ctx);
+                trafficGroup=groupId;
                 const auto group=real->getResource(ctx,groupId);
                 if(!group) return finish(group.code(),method,route,&ctx);
                 if(group.value().kind!=ResourceKind::SecurityGroup || group.value().desired==DesiredState::Absent)
@@ -1133,6 +1184,10 @@ struct Server::Impl {
                         text(p,"protocol").toStdString(),int(number(p,"port")),text(p,"remote").toStdString()):
                     real->evaluateSecurityGroup(ctx,id,std::get<bool>(p.at("ingress").value),
                         text(p,"protocol").toStdString(),int(number(p,"port")),text(p,"remote").toStdString());
+                if(result)
+                    recordFlow(ctx.tenant,traffic?id:id,traffic?trafficGroup:id,
+                               std::get<bool>(p.at("ingress").value),text(p,"protocol").toStdString(),
+                               int(number(p,"port")),text(p,"remote").toStdString(),result.value());
                 return result?reply(ErrorCode::Ok,Json::Object{{"allowed",result.value()}}):reply(result.code());
             },true);
         }

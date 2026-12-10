@@ -307,6 +307,7 @@ void MainWindow::authenticate() {
             loadResources();
         }, Qt::QueuedConnection);
     });
+    thread->setParent(this);
     task_ = thread;
     thread->start();
 }
@@ -314,7 +315,10 @@ void MainWindow::authenticate() {
 void MainWindow::finishTask(QThread* thread) {
     if (task_ != thread) return;
     thread->wait();
-    delete thread;
+    // Destruction is deferred: the worker may still be leaving its event loop
+    // after wait() observed completion, and deleting the QThread synchronously
+    // from the callback it posted would destroy its wait condition too early.
+    thread->deleteLater();
     task_ = nullptr;
 }
 
@@ -558,6 +562,8 @@ void MainWindow::applyResourceRows(const QByteArray& body) {
         row.observed = QString::number(object.value(QStringLiteral("observed")).toInt());
         row.zone = object.value(QStringLiteral("zone")).toString();
         row.host = object.value(QStringLiteral("host")).toString();
+        row.tenant = object.value(QStringLiteral("tenant")).toString();
+        row.project = object.value(QStringLiteral("project")).toString();
         row.cpuMilli = static_cast<qint64>(object.value(QStringLiteral("cpuMilli")).toDouble());
         row.ramMiB = static_cast<qint64>(object.value(QStringLiteral("ramMiB")).toDouble());
         row.storageMiB = static_cast<qint64>(object.value(QStringLiteral("storageMiB")).toDouble());
@@ -565,19 +571,63 @@ void MainWindow::applyResourceRows(const QByteArray& body) {
         if (tags.isObject()) {
             QStringList labels;
             const auto tagObject = tags.toObject();
-            for (auto it = tagObject.begin(); it != tagObject.end(); ++it)
+            for (auto it = tagObject.begin(); it != tagObject.end(); ++it) {
+                row.tagMap.insert(it.key(), it.value().toString());
                 labels.push_back(it.key() + QLatin1Char('=') + it.value().toString());
+            }
             row.tags = labels.join(QStringLiteral(", "));
         } else {
             row.tags = tags.toString();
         }
+        row.cidr = row.tagMap.value(QStringLiteral("nimbus/cidr"));
+        row.securityGroup = row.tagMap.value(QStringLiteral("nimbus/securityGroup"));
         if (row.observed == QStringLiteral("3")) ++running;
         if (row.name.contains(QStringLiteral("demo"), Qt::CaseInsensitive)) demo = true;
         ids.push_back(row.id);
         rows.push_back(std::move(row));
     }
+    QVector<TopologyNode> nodes;
+    QVector<TopologyLink> links;
+    QVector<TopologyFlow> flows;
+    if (document.isObject()) {
+        for (const auto& value : document.object().value(QStringLiteral("nodes")).toArray()) {
+            const auto object = value.toObject();
+            TopologyNode node;
+            node.id = object.value(QStringLiteral("id")).toString();
+            if (node.id.isEmpty()) continue;
+            node.label = object.value(QStringLiteral("label")).toString();
+            node.kind = object.value(QStringLiteral("kind")).toString();
+            node.zone = object.value(QStringLiteral("zone")).toString();
+            node.state = object.value(QStringLiteral("state")).toInt();
+            nodes.push_back(std::move(node));
+        }
+        for (const auto& value : document.object().value(QStringLiteral("links")).toArray()) {
+            const auto object = value.toObject();
+            TopologyLink link;
+            link.from = object.value(QStringLiteral("from")).toString();
+            link.to = object.value(QStringLiteral("to")).toString();
+            if (link.from.isEmpty() || link.to.isEmpty()) continue;
+            link.label = object.value(QStringLiteral("label")).toString();
+            link.degraded = object.value(QStringLiteral("degraded")).toBool();
+            links.push_back(std::move(link));
+        }
+        for (const auto& value : document.object().value(QStringLiteral("flows")).toArray()) {
+            const auto object = value.toObject();
+            TopologyFlow flow;
+            flow.at = static_cast<qint64>(object.value(QStringLiteral("at")).toDouble());
+            flow.resource = object.value(QStringLiteral("resource")).toString();
+            flow.subject = object.value(QStringLiteral("subject")).toString();
+            flow.protocol = object.value(QStringLiteral("protocol")).toString();
+            flow.remote = object.value(QStringLiteral("remote")).toString();
+            flow.port = object.value(QStringLiteral("port")).toInt();
+            flow.ingress = object.value(QStringLiteral("ingress")).toBool();
+            flow.allowed = object.value(QStringLiteral("allowed")).toBool();
+            if (flow.resource.isEmpty() && flow.subject.isEmpty()) continue;
+            flows.push_back(std::move(flow));
+        }
+    }
     if (resourcesPage_ != nullptr) resourcesPage_->setRows(rows);
-    if (topologyPage_ != nullptr) topologyPage_->setRows(rows);
+    if (topologyPage_ != nullptr) topologyPage_->setTopology(rows, nodes, links, flows);
     if (identityPage_ != nullptr) identityPage_->setResourceIds(ids);
     if (overviewPage_ != nullptr) overviewPage_->setResourceCounts(rows.size(), running, demo);
 }

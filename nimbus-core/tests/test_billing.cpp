@@ -161,6 +161,62 @@ private slots:
         QVERIFY2(pdf.startsWith("%PDF"), "facture PDF valide");
     }
 
+    void invoiceGroupsByTemplateWithoutChangingTotals() {
+        QTemporaryDir dir;
+        ManualSimClock clock(100);
+        Meter meter(dir.path() + "/billing.sqlite", clock);
+        BillingEngine billing(dir.path() + "/billing.sqlite", meter);
+        SeededIdGenerator ids(77);
+        const auto tenant = makeId<TenantId>(ids);
+        UsageEvent e1;
+        e1.tenant = tenant; e1.resource = makeId<ResourceId>(ids);
+        e1.templateName = "alpha-flavor";
+        e1.periodStart = 0; e1.periodEnd = 1000;
+        e1.cpuSeconds = 1800; e1.storageMiBSeconds = 3600; e1.trafficMiB = 25;
+        UsageEvent e2 = e1;
+        e2.resource = makeId<ResourceId>(ids); e2.templateName = "beta-flavor";
+        e2.cpuSeconds = 1800; e2.storageMiBSeconds = 1800;
+        meter.record(e1); meter.record(e2);
+
+        const auto invoice = billing.invoice(tenant, 0, 1000);
+        QVERIFY(invoice);
+        // cpu: 30+30 units at the base rate = 300 ; storage: 1 unit = 2 ;
+        // traffic: floor(2.5)+floor(2.5)=4 units plus one deterministic rounding
+        // unit = 5, at the base rate = 5. subtotal 307, tax 61, total 368.
+        QCOMPARE(invoice.value().subtotal, Money{307});
+        QCOMPARE(invoice.value().tax, Money{61});
+        QCOMPARE(invoice.value().total, Money{368});
+        QCOMPARE(billing.independentRecompute(tenant, 0, 1000).value(), Money{368});
+
+        const auto line = [&](const char* flavor, const char* metric) -> const InvoiceLine* {
+            for (const auto& candidate : invoice.value().lines)
+                if (candidate.label.find(flavor) != std::string::npos &&
+                    candidate.label.find(metric) != std::string::npos)
+                    return &candidate;
+            return nullptr;
+        };
+        const auto* alphaCpu = line("alpha-flavor", "cpu-seconds/60");
+        const auto* betaCpu = line("beta-flavor", "cpu-seconds/60");
+        QVERIFY(alphaCpu != nullptr); QVERIFY(betaCpu != nullptr);
+        QCOMPARE(alphaCpu->quantity, std::int64_t{30});
+        QCOMPARE(betaCpu->quantity, std::int64_t{30});
+        const auto* alphaStorage = line("alpha-flavor", "stockage-MiB-h");
+        QVERIFY(alphaStorage != nullptr);
+        QCOMPARE(alphaStorage->quantity, std::int64_t{1});
+        const auto* alphaTraffic = line("alpha-flavor", "trafic-MiB/10");
+        const auto* betaTraffic = line("beta-flavor", "trafic-MiB/10");
+        QVERIFY(alphaTraffic != nullptr); QVERIFY(betaTraffic != nullptr);
+        QCOMPARE(alphaTraffic->quantity + betaTraffic->quantity, std::int64_t{5});
+        QCOMPARE(alphaTraffic->quantity, std::int64_t{3});
+        const auto repeated = billing.invoice(tenant, 0, 1000);
+        QVERIFY(repeated);
+        QCOMPARE(repeated.value().lines.size(), invoice.value().lines.size());
+        for (std::size_t index = 0; index < repeated.value().lines.size(); ++index) {
+            QCOMPARE(repeated.value().lines.at(index).label, invoice.value().lines.at(index).label);
+            QCOMPARE(repeated.value().lines.at(index).quantity, invoice.value().lines.at(index).quantity);
+        }
+    }
+
     void tenantIsolationAndMalformedInput() {
         QTemporaryDir dir;
         ManualSimClock clock(100);

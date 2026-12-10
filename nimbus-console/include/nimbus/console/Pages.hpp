@@ -23,6 +23,8 @@ class QPlainTextEdit;
 class QProgressBar;
 class QPushButton;
 class QSpinBox;
+class QStackedWidget;
+class QStandardItemModel;
 class QTableWidget;
 class QTimer;
 class QTreeView;
@@ -103,14 +105,22 @@ public:
     [[nodiscard]] QString selectedId() const { return selectedId_; }
 private:
     void showDetails(const QModelIndex& proxyIndex);
+    void showRowDetails(const ResourceRow& row);
     void clearDetails();
     void applyFilter();
+    void rebuildTree();
+    void selectResource(const QString& id);
+    [[nodiscard]] const ResourceRow* rowById(const QString& id) const;
     void requestDesiredChange();
     ConsoleApi api_;
     ResourceModel model_;
     ResourceFilter filter_;
     QVector<ResourceRow> rows_;
     QTreeView* view_ = nullptr;
+    QTreeView* tree_ = nullptr;
+    QStandardItemModel* treeModel_ = nullptr;
+    QStackedWidget* viewStack_ = nullptr;
+    QComboBox* modeCombo_ = nullptr;
     QLineEdit* filterEdit_ = nullptr;
     QComboBox* stateCombo_ = nullptr;
     QComboBox* kindCombo_ = nullptr;
@@ -135,13 +145,24 @@ class TopologyPage final : public QWidget {
 public:
     explicit TopologyPage(const ConsoleApi& api, QWidget* parent = nullptr);
     void setRows(const QVector<ResourceRow>& rows);
+    void setTopology(const QVector<ResourceRow>& rows, const QVector<TopologyNode>& nodes,
+                     const QVector<TopologyLink>& links, const QVector<TopologyFlow>& flows);
     [[nodiscard]] TopologyWidget* topology() const { return topology_; }
 private:
+    void applySelection(const QString& id);
+    void testFlow();
     ConsoleApi api_;
     TopologyWidget* topology_ = nullptr;
     QVector<ResourceRow> rows_;
+    QVector<TopologyFlow> flows_;
     QLabel* selectionTitle_ = nullptr;
     QLabel* selectionDetail_ = nullptr;
+    QListWidget* flowList_ = nullptr;
+    QComboBox* flowProtocol_ = nullptr;
+    QSpinBox* flowPort_ = nullptr;
+    QLineEdit* flowRemote_ = nullptr;
+    QPushButton* flowTest_ = nullptr;
+    QString selectedId_;
 };
 
 class PrivilegePathWidget final : public QWidget {
@@ -169,6 +190,7 @@ private:
     void simulatePermission();
     void createIdentity(const QString& kind);
     void associate(const QString& kind);
+    void insertStructuredRule();
     ConsoleApi api_;
     QTableWidget* users_ = nullptr;
     QTableWidget* groups_ = nullptr;
@@ -179,6 +201,12 @@ private:
     QComboBox* actor_ = nullptr;
     QComboBox* action_ = nullptr;
     QComboBox* resource_ = nullptr;
+    QComboBox* ruleEffect_ = nullptr;
+    QComboBox* ruleAction_ = nullptr;
+    QLineEdit* ruleResource_ = nullptr;
+    QComboBox* ruleConditionKind_ = nullptr;
+    QLineEdit* ruleConditionKey_ = nullptr;
+    QLineEdit* ruleConditionValue_ = nullptr;
     QLabel* simulationAnswer_ = nullptr;
     QListWidget* simulationExplanations_ = nullptr;
     QPushButton* loadIdentitiesButton_ = nullptr;
@@ -316,6 +344,8 @@ private:
     QPlainTextEdit* deploymentView_ = nullptr;
     QListWidget* timeline_ = nullptr;
     QLineEdit* demoSeed_ = nullptr;
+    QLineEdit* demoFlavor_ = nullptr;
+    QLineEdit* demoFaultHost_ = nullptr;
     QComboBox* demoScene_ = nullptr;
     QPushButton* demoRun_ = nullptr;
     QLabel* demoStatus_ = nullptr;

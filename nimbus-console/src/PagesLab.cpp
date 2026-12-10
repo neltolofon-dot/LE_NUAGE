@@ -285,13 +285,28 @@ LabPage::LabPage(const ConsoleApi& api, QWidget* parent) : QWidget(parent), api_
     demoSeed_->setPlaceholderText(QStringLiteral("Graine entière non signée"));
     demoSeed_->setValidator(new QRegularExpressionValidator(
         QRegularExpression(QStringLiteral("[0-9]{1,20}")), demoSeed_));
+    demoFlavor_ = new QLineEdit(demonstration);
+    demoFlavor_->setObjectName(QStringLiteral("demoFlavor"));
+    demoFlavor_->setText(QStringLiteral("standard-1"));
+    demoFlavor_->setPlaceholderText(QStringLiteral("Gabarit · ex. standard-1"));
+    demoFlavor_->setMaxLength(64);
+    demoFlavor_->setValidator(new QRegularExpressionValidator(
+        QRegularExpression(QStringLiteral("[A-Za-z0-9._-]{1,64}")), demoFlavor_));
+    demoFaultHost_ = new QLineEdit(demonstration);
+    demoFaultHost_->setObjectName(QStringLiteral("demoFaultHost"));
+    demoFaultHost_->setPlaceholderText(QStringLiteral("Hôte à faire tomber · automatique"));
+    demoFaultHost_->setMaxLength(128);
     demoRun_ = ui::button(QStringLiteral("Lancer"), QStringLiteral("primary"),
                           QStringLiteral("activity"), demonstration);
     demoRun_->setObjectName(QStringLiteral("demoRunButton"));
     runRow->addWidget(demoScene_, 1);
     runRow->addWidget(demoSeed_, 1);
-    runRow->addWidget(demoRun_);
+    auto* optionsRow = new QHBoxLayout;
+    optionsRow->addWidget(demoFlavor_, 1);
+    optionsRow->addWidget(demoFaultHost_, 2);
+    optionsRow->addWidget(demoRun_);
     demonstrationLayout->addLayout(runRow);
+    demonstrationLayout->addLayout(optionsRow);
     demoStatus_ = ui::label(QStringLiteral("Aucun parcours exécuté."),
                             QStringLiteral("tiny"), demonstration);
     demoStatus_->setObjectName(QStringLiteral("demoStatus"));
@@ -388,8 +403,17 @@ void LabPage::runDemonstration() {
         demoStatus_->setText(QStringLiteral("Saisissez une graine entière valide (0 à 18446744073709551615)."));
         return;
     }
+    const auto flavor = demoFlavor_->text().trimmed();
+    if (flavor.isEmpty() || flavor.size() > 64) {
+        demoStatus_->setText(QStringLiteral("Saisissez un gabarit de 1 à 64 caractères."));
+        return;
+    }
+    const auto faultHost = demoFaultHost_->text().trimmed();
     const int scene = demoScene_->currentData().toInt();
-    const nimbus::demo::Options options{seed};
+    nimbus::demo::Options options;
+    options.seed = seed;
+    options.flavor = flavor.toStdString();
+    options.faultHost = faultHost.toStdString();
     demoEvidence_->clear();
     demoStatus_->setText(scene == 0 ? QStringLiteral("Exécution des sept scènes…")
                                     : QStringLiteral("Exécution de la scène %1…").arg(scene));

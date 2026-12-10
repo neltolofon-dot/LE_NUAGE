@@ -1396,6 +1396,48 @@ Result<ConsoleSnapshot> RealCloudEngine::snapshot(const AuthContext& context) co
     }
     double column = 0.0;
     std::set<std::string> zones;
+    // Network and security-group attachments are real store objects; publish
+    // them as topology nodes so the console never has to invent links.
+    for (const auto& resource : out.resources) {
+        if (resource.kind != ResourceKind::Network &&
+            resource.kind != ResourceKind::SecurityGroup) continue;
+        TopologyNodeSnapshot node;
+        node.id = resource.id.toString();
+        node.label = resource.name;
+        node.zone = resource.zone;
+        node.kind = resource.kind;
+        node.state = resource.observed;
+        node.repairAnimation = resource.observed == ObservedState::Degraded;
+        out.nodes.push_back(std::move(node));
+    }
+    for (const auto& resource : out.resources) {
+        if (resource.host) {
+            TopologyLinkSnapshot link;
+            link.from = resource.id.toString();
+            link.to = resource.host->toString();
+            link.label = "placement";
+            out.links.push_back(std::move(link));
+        }
+        const auto group = resource.tags.find("nimbus/securityGroup");
+        if (group != resource.tags.end() && ResourceId::fromString(group->second).isValid()) {
+            TopologyLinkSnapshot link;
+            link.from = resource.id.toString();
+            link.to = group->second;
+            link.label = "security-group";
+            out.links.push_back(std::move(link));
+        }
+        if (resource.kind != ResourceKind::Network) continue;
+        const auto addresses = d_->store.addresses(context.tenant, resource.id);
+        if (!addresses) continue;
+        for (const auto& record : addresses.value()) {
+            if (!record.owner || addresses.value().size() > 1024) continue;
+            TopologyLinkSnapshot link;
+            link.from = resource.id.toString();
+            link.to = record.owner->toString();
+            link.label = record.address;
+            out.links.push_back(std::move(link));
+        }
+    }
     for (contracts::IHost* host : d_->fleet.hosts()) {
         if (host == nullptr) continue;
         const HostId hostId(host->id().raw());

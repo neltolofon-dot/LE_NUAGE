@@ -130,10 +130,10 @@ struct Fixture {
         auto ready = worker.ready.get_future();
         worker.start();
         auto* services = ready.get();
-        QMetaObject::invokeMethod(services, [&] {
-            port = services->server->port();
-            secretHex = services->credential.toHex();
-        }, Qt::BlockingQueuedConnection);
+        // Services published these values before fulfilling the ready promise;
+        // std::future supplies the happens-before edge for the reads below.
+        port = services->server->port();
+        secretHex = services->credential.toHex();
     }
 };
 } // namespace
@@ -200,12 +200,23 @@ private slots:
         QVERIFY(QTest::qWaitForWindowExposed(&window));
         login(&window, f.port, f.secretHex);
         auto* view = window.findChild<QTreeView*>(QStringLiteral("resourceView"));
+        auto* tree = window.findChild<QTreeView*>(QStringLiteral("resourceTree"));
+        auto* mode = window.findChild<QComboBox*>(QStringLiteral("resourceViewMode"));
         auto* audit = window.findChild<QTableWidget*>(QStringLiteral("auditTable"));
         auto* filter = window.findChild<QLineEdit*>(QStringLiteral("resourceFilter"));
         auto* topology = window.findChild<nimbus::console::TopologyWidget*>(QStringLiteral("topologyView"));
-        QVERIFY(view && audit && filter && topology);
+        QVERIFY(view && tree && mode && audit && filter && topology);
         QVERIFY(waitFor([&] { return view->model()->rowCount() > 0; }, 8000));
+        QVERIFY(waitFor([&] { return tree->model()->rowCount() > 0; }, 8000));
         QVERIFY(waitFor([&] { return audit->rowCount() > 0; }, 8000));
+        auto* navResources = window.findChild<QPushButton*>(QStringLiteral("navResources"));
+        QVERIFY(navResources);
+        QTest::mouseClick(navResources, Qt::LeftButton);
+        QVERIFY(waitFor([&] { return tree->isVisible(); }, 3000));
+        mode->setCurrentIndex(1);
+        QVERIFY(waitFor([&] { return view->isVisible() && !tree->isVisible(); }, 3000));
+        mode->setCurrentIndex(0);
+        QVERIFY(waitFor([&] { return tree->isVisible() && !view->isVisible(); }, 3000));
         filter->setText(QStringLiteral("vm-demo"));
         QVERIFY(view->model()->rowCount() <= 2);
         filter->clear();
@@ -372,6 +383,51 @@ private slots:
         QVERIFY(waitFor([&] { return status->text().contains(QStringLiteral("invalide")); }, 3000));
         editor->setPlainText(QStringLiteral("{}"));
         QVERIFY(waitFor([&] { return status->text().contains(QStringLiteral("valide")); }, 3000));
+        auto* navIdentity = window.findChild<QPushButton*>(QStringLiteral("navIdentity"));
+        QVERIFY(navIdentity);
+        QTest::mouseClick(navIdentity, Qt::LeftButton);
+        QVERIFY(waitFor([&] {
+            auto* page = window.findChild<QWidget*>(QStringLiteral("identityPage"));
+            return page && page->isVisible();
+        }, 3000));
+        QJsonObject skeletonStatement{{QStringLiteral("effect"), QStringLiteral("Allow")},
+            {QStringLiteral("actions"), QJsonArray{QStringLiteral("nimbus:resource:read")}},
+            {QStringLiteral("resources"), QJsonArray{QStringLiteral("nimbus:tenant/*")}}};
+        QJsonObject skeleton{{QStringLiteral("name"), QStringLiteral("structured-rule")},
+            {QStringLiteral("statements"), QJsonArray{skeletonStatement}}};
+        editor->setPlainText(QString::fromUtf8(QJsonDocument(skeleton).toJson(QJsonDocument::Indented)));
+        auto* effect = window.findChild<QComboBox*>(QStringLiteral("ruleEffect"));
+        auto* action = window.findChild<QComboBox*>(QStringLiteral("ruleAction"));
+        auto* resource = window.findChild<QLineEdit*>(QStringLiteral("ruleResources"));
+        auto* conditionKind = window.findChild<QComboBox*>(QStringLiteral("ruleConditionKind"));
+        auto* conditionKey = window.findChild<QLineEdit*>(QStringLiteral("ruleConditionKey"));
+        auto* conditionValue = window.findChild<QLineEdit*>(QStringLiteral("ruleConditionValue"));
+        auto* insertRule = window.findChild<QPushButton*>(QStringLiteral("insertRuleButton"));
+        QVERIFY(effect && action && resource && conditionKind && conditionKey && conditionValue && insertRule);
+        effect->setCurrentText(QStringLiteral("Deny"));
+        action->setCurrentText(QStringLiteral("nimbus:vm:stop"));
+        resource->setText(QStringLiteral("nimbus:tenant/*"));
+        conditionKind->setCurrentIndex(3);
+        conditionKey->setText(QStringLiteral("tier"));
+        conditionValue->setText(QStringLiteral("front"));
+        insertRule->click();
+        QVERIFY2(status->text().contains(QStringLiteral("insérée")),
+                 qPrintable(status->text() + QStringLiteral(" | ") + editor->toPlainText()));
+        const auto inserted = QJsonDocument::fromJson(editor->toPlainText().toUtf8()).object();
+        const auto statements = inserted.value(QStringLiteral("statements")).toArray();
+        QCOMPARE(statements.size(), qsizetype{2});
+        QCOMPARE(statements.at(0).toObject().value(QStringLiteral("effect")).toString(),
+                 QStringLiteral("Allow"));
+        const auto rule = statements.at(1).toObject();
+        QCOMPARE(rule.value(QStringLiteral("effect")).toString(), QStringLiteral("Deny"));
+        QCOMPARE(rule.value(QStringLiteral("actions")).toArray().at(0).toString(),
+                 QStringLiteral("nimbus:vm:stop"));
+        const auto conditions = rule.value(QStringLiteral("conditions")).toArray();
+        QCOMPARE(conditions.size(), qsizetype{1});
+        QCOMPARE(conditions.at(0).toObject().value(QStringLiteral("kind")).toString(),
+                 QStringLiteral("resourceTag"));
+        QCOMPARE(conditions.at(0).toObject().value(QStringLiteral("key")).toString(),
+                 QStringLiteral("tier"));
         const auto buttons = window.findChildren<QPushButton*>();
         QPushButton* policies = nullptr;
         QPushButton* identities = nullptr;
@@ -400,11 +456,13 @@ private slots:
         page.show();
         auto* scene = page.findChild<QComboBox*>(QStringLiteral("demoScene"));
         auto* seed = page.findChild<QLineEdit*>(QStringLiteral("demoSeed"));
+        auto* flavor = page.findChild<QLineEdit*>(QStringLiteral("demoFlavor"));
+        auto* faultHost = page.findChild<QLineEdit*>(QStringLiteral("demoFaultHost"));
         auto* run = page.findChild<QPushButton*>(QStringLiteral("demoRunButton"));
         auto* status = page.findChild<QLabel*>(QStringLiteral("demoStatus"));
         auto* evidence = page.findChild<QListWidget*>(QStringLiteral("demoEvidence"));
         auto* demonstration = page.findChild<QWidget*>(QStringLiteral("demonstrationCard"));
-        QVERIFY(scene && seed && run && status && evidence && demonstration);
+        QVERIFY(scene && seed && flavor && faultHost && run && status && evidence && demonstration);
         scene->setCurrentIndex(1);
         seed->setText(QStringLiteral("20261209"));
         QTest::mouseClick(run, Qt::LeftButton);
@@ -418,6 +476,17 @@ private slots:
                     QStringLiteral("attached VM stateful reply"));
         QVERIFY(sawStatefulNetworkProof);
         QVERIFY(demonstration->grab().save(QStringLiteral("/tmp/opencode/final-captures/laboratory-demo.png")));
+
+        scene->setCurrentIndex(2);
+        flavor->setText(QStringLiteral("jury-100m-128MiB"));
+        QTest::mouseClick(run, Qt::LeftButton);
+        QVERIFY(waitFor([&] { return run->isEnabled(); }, 60000));
+        QVERIFY2(status->text().startsWith(QStringLiteral("Réussite")), qPrintable(status->text()));
+        bool sawJuryFlavor = false;
+        for (int index = 0; index < evidence->count(); ++index)
+            sawJuryFlavor = sawJuryFlavor
+                || evidence->item(index)->text().contains(QStringLiteral("jury-100m-128MiB"));
+        QVERIFY(sawJuryFlavor);
 
         seed->setText(QStringLiteral("18446744073709551616"));
         QTest::mouseClick(run, Qt::LeftButton);

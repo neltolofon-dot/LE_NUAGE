@@ -3,7 +3,10 @@
 #include <QTemporaryDir>
 #include <QJsonDocument>
 #include <QJsonArray>
+#include <deque>
+#include <functional>
 #include <future>
+#include <mutex>
 #include "nimbus/api/Server.hpp"
 #include "nimbus/core/audit/AuditLog.hpp"
 #include "nimbus/core/billing/Metering.hpp"
@@ -25,6 +28,24 @@ struct ClockEngine final : ICloudEngine {
     ISimClock& clock() noexcept override { return time; }
 };
 struct Local : QObject {
+    Q_OBJECT
+public:
+    // Mutex-protected mailbox: Qt wakes the worker thread, standard
+    // synchronization publishes the job and its captured state.
+    std::mutex mailboxMutex;
+    std::deque<std::function<void()>> mailbox;
+    Q_INVOKABLE void drainMailbox() {
+        for (;;) {
+            std::function<void()> job;
+            {
+                std::lock_guard<std::mutex> lock(mailboxMutex);
+                if (mailbox.empty()) return;
+                job = std::move(mailbox.front());
+                mailbox.pop_front();
+            }
+            job();
+        }
+    }
     QTemporaryDir dir;
     ManualSimClock clock{1800000000000LL};
     IamService iam{dir.filePath("iam"),clock};
@@ -75,6 +96,22 @@ struct Worker : QThread {
     }
     ~Worker() override { quit(); wait(); }
 };
+template<typename F> void control(Local* local,F f) {
+    std::promise<void> done;
+    auto ready=done.get_future();
+    std::exception_ptr error;
+    {
+        std::lock_guard<std::mutex> lock(local->mailboxMutex);
+        local->mailbox.emplace_back([&]{
+            try { f(); } catch(...) { error=std::current_exception(); }
+            done.set_value();
+        });
+    }
+    if(!QMetaObject::invokeMethod(local,"drainMailbox",Qt::QueuedConnection))
+        throw std::runtime_error("worker unavailable");
+    ready.get();
+    if(error) std::rethrow_exception(error);
+}
 }
 class ConsoleApiTest : public QObject {
     Q_OBJECT
@@ -82,7 +119,7 @@ private slots:
     void identityIsolationAndDurableCommands() {
         Worker worker; auto ready=worker.ready.get_future(); worker.start(); auto* local=ready.get();
         quint16 port=0;
-        QMetaObject::invokeMethod(local,[&]{port=local->server.port();},Qt::BlockingQueuedConnection);
+        control(local,[&]{port=local->server.port();});
         auto call=[&](const char* method,const char* path,Json::Object params={},const char* actor="admin",int key=0) {
             ApiRequest request; request.method=method; request.path=path; request.keyId=actor;
             request.timestamp=1800000000000LL; request.nonce=randomNonce().toStdString(); request.idempotencyKey=key;
@@ -104,7 +141,7 @@ private slots:
         QVERIFY(parse(QByteArray::fromStdString(dashboard.body),dashboardBody));
         QCOMPARE(*dashboardBody.object()->at("at").integer(),std::int64_t(1000));
         Money expectedCost=0;
-        QMetaObject::invokeMethod(local,[&]{expectedCost=local->billing.invoice(local->tenant,0,1000).value().total;},Qt::BlockingQueuedConnection);
+        control(local,[&]{expectedCost=local->billing.invoice(local->tenant,0,1000).value().total;});
         QVERIFY(expectedCost>0);
         QCOMPARE(*dashboardBody.object()->at("cost").integer(),expectedCost);
         QCOMPARE(call("GET","/identity",{{"sessionToken",denied}},"denied").status,403);
@@ -125,7 +162,7 @@ private slots:
         create["tenant"]=QByteArray::fromStdString(local->foreign.toString());
         QCOMPARE(call("POST","/identity/users",create,"admin",42).status,400);
         QByteArray outsider;
-        QMetaObject::invokeMethod(local,[&]{outsider=QByteArray::fromStdString(local->outsider.toString());},Qt::BlockingQueuedConnection);
+        control(local,[&]{outsider=QByteArray::fromStdString(local->outsider.toString());});
         QCOMPARE(call("POST","/identity/group-members",{{"sessionToken",admin},{"idempotencyKey",43},
             {"userId",outsider},{"groupId",outsider}},"admin",43).status,404);
         response=call("GET","/policies",{{"sessionToken",denied}},"denied");

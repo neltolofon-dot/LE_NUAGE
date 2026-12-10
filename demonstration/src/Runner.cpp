@@ -121,10 +121,14 @@ struct Fixture {
     quint16 port = 0;
     QByteArray secret, betaSecret, token, beta;
     unsigned key = 100;
+    std::string flavor;
+    std::string faultHost;
     SceneReport* report;
     Callback callback;
     std::mutex evidenceMutex;
-    Fixture(std::uint64_t seed, SceneReport& r, Callback cb) : worker(seed), report(&r), callback(std::move(cb)) {
+    Fixture(const Options& options, SceneReport& r, Callback cb)
+        : worker(options.seed), flavor(options.flavor), faultHost(options.faultHost),
+          report(&r), callback(std::move(cb)) {
         auto ready = worker.ready.get_future();
         worker.start(); local = ready.get();
         control([&] {
@@ -147,9 +151,18 @@ struct Fixture {
         }
     }
     template<class F> void control(F f) {
+        // Qt's blocking queued connection is not instrumented by TSan. Use an
+        // explicit promise/future so the happens-before edge is visible to the
+        // sanitizer while the SQLite owners stay in their worker thread.
+        std::promise<void> done;
+        auto ready = done.get_future();
         std::exception_ptr error;
-        QMetaObject::invokeMethod(local, [&] { try { f(); } catch (...) { error = std::current_exception(); } },
-                                  Qt::BlockingQueuedConnection);
+        const bool posted = QMetaObject::invokeMethod(local, [&] {
+            try { f(); } catch (...) { error = std::current_exception(); }
+            done.set_value();
+        }, Qt::QueuedConnection);
+        if (!posted) throw std::runtime_error("worker event loop unavailable");
+        ready.get();
         if (error) std::rethrow_exception(error);
     }
     void evidence(std::string category, std::string label, std::string detail, bool ok = true) {
@@ -196,7 +209,9 @@ struct Fixture {
         return call("GET", path, {{"sessionToken", std::string(account) == "alpha" ? token : beta}}, account);
     }
     Json::Object creation(const char* kind = "VirtualMachine") {
-        return {{"kind", kind}, {"name", "jury-demo"}, {"image", "v1"}, {"flavor", "standard-1"},
+        const std::string templateName = flavor.empty() ? std::string("standard-1") : flavor;
+        return {{"kind", kind}, {"name", "jury-demo"}, {"image", "v1"},
+            {"flavor", QByteArray::fromStdString(templateName)},
             {"zone", "harmattan-a"}, {"cpuMilli", 100}, {"ramMiB", 128}, {"storageMiB", 1000}};
     }
     void advance(int ms) { require(command("/simulation/advance", {{"milliseconds", ms}}).status == 200, "Simulation advance failed"); }
@@ -268,6 +283,8 @@ void opening(Fixture& f) {
     }
 }
 void clients(Fixture& f) {
+    f.evidence("decision", "Jury-selected flavor",
+        "template=" + (f.flavor.empty() ? std::string("standard-1") : f.flavor), !f.flavor.empty());
     QByteArray firstId;
     std::vector<std::future<ApiResponse>> arrivals;
     for (const auto* account : {"alpha", "beta"}) {
@@ -288,7 +305,6 @@ void clients(Fixture& f) {
         if (std::string(account) == "alpha") firstId = field(response, "id");
     }
     auto jury = f.creation();
-    jury["flavor"] = "jury-100m-128MiB";
     jury["antiAffinity"] = Json::Array{firstId};
     jury["priority"] = 100;
     const auto preview = f.command("/resources/preview", jury);
@@ -327,8 +343,19 @@ void failure(Fixture& f) {
     const auto id = field(created, "id");
     require(f.command("/resources/" + id + "/desired", {{"desired", 3}}).status == 200, "Desired state failed");
     const auto original = f.get("/resources/" + id);
-    const auto host = field(original, "host");
+    auto host = field(original, "host");
     require(!host.isEmpty(), "No initial placement");
+    if (!f.faultHost.empty()) {
+        const auto requested = QByteArray::fromStdString(f.faultHost);
+        f.evidence("decision", "Jury-selected fault host",
+            "requested=" + f.faultHost + " target=" + host.toStdString(),
+            requested == host);
+        if (requested != host)
+            f.evidence("state", "Selected host does not host the target VM",
+                "automatic target retained: " + host.toStdString(), true);
+        else
+            host = requested;
+    }
     require(f.command("/simulation/inject", {{"type", "host.failed"}, {"subject", host}, {"detail", "{}"}}).status == 200,
             "Host failure injection failed");
     f.evidence("state", "After host fault, before repair", f.get("/resources/" + id).body);
@@ -536,7 +563,7 @@ SceneReport runScene(int scene, const Options& options, Callback callback) {
     if (scene < 1 || scene > 7) { report.limitations.push_back("Scene must be in 1..7"); return report; }
     report.title = titles[scene];
     try {
-        Fixture fixture(options.seed, report, callback);
+        Fixture fixture(options, report, callback);
         switch (scene) {
         case 1: opening(fixture); break;
         case 2: clients(fixture); break;
@@ -563,7 +590,7 @@ Report runAll(const Options& options, Callback callback) {
     Report report; report.seed = options.seed; report.passed = true;
     report.scenes.resize(7);
     try {
-        Fixture fixture(options.seed, report.scenes.front(), callback);
+        Fixture fixture(options, report.scenes.front(), callback);
         for (int scene = 1; scene <= 7; ++scene) {
             auto& current = report.scenes[std::size_t(scene - 1)];
             current.scene = scene;

@@ -252,6 +252,51 @@ IdentityPage::IdentityPage(const ConsoleApi& api, QWidget* parent) : QWidget(par
     editor_->setMinimumHeight(240);
     new JsonHighlighter(editor_->document());
     editorLayout->addWidget(editor_, 1);
+    auto* rulePanel = ui::softPanel(editorCard);
+    auto* ruleLayout = new QVBoxLayout(rulePanel);
+    ruleLayout->setContentsMargins(12, 9, 12, 9);
+    ruleLayout->setSpacing(6);
+    ruleLayout->addWidget(ui::label(QStringLiteral("Assistant de règle structurée"), QStringLiteral("sectionTitle"), rulePanel));
+    auto* ruleRow = new QHBoxLayout;
+    ruleEffect_ = new QComboBox(rulePanel);
+    ruleEffect_->setObjectName(QStringLiteral("ruleEffect"));
+    ruleEffect_->addItems({QStringLiteral("Allow"), QStringLiteral("Deny")});
+    ruleAction_ = new QComboBox(rulePanel);
+    ruleAction_->setObjectName(QStringLiteral("ruleAction"));
+    ruleAction_->setEditable(true);
+    ruleAction_->addItems(identityActions());
+    ruleResource_ = new QLineEdit(rulePanel);
+    ruleResource_->setObjectName(QStringLiteral("ruleResources"));
+    ruleResource_->setText(QStringLiteral("nimbus:tenant/*"));
+    ruleResource_->setPlaceholderText(QStringLiteral("Ressources · ex. nimbus:tenant/*"));
+    ruleRow->addWidget(ruleEffect_);
+    ruleRow->addWidget(ruleAction_, 2);
+    ruleRow->addWidget(ruleResource_, 2);
+    ruleLayout->addLayout(ruleRow);
+    auto* conditionRow = new QHBoxLayout;
+    ruleConditionKind_ = new QComboBox(rulePanel);
+    ruleConditionKind_->setObjectName(QStringLiteral("ruleConditionKind"));
+    ruleConditionKind_->addItem(QStringLiteral("Aucune condition"), QString());
+    ruleConditionKind_->addItem(QStringLiteral("Origine source"), QStringLiteral("sourceAddress"));
+    ruleConditionKind_->addItem(QStringLiteral("Plage horaire"), QStringLiteral("timeWindow"));
+    ruleConditionKind_->addItem(QStringLiteral("Étiquette ressource"), QStringLiteral("resourceTag"));
+    ruleConditionKind_->addItem(QStringLiteral("MFA requise"), QStringLiteral("mfaRequired"));
+    ruleConditionKind_->addItem(QStringLiteral("Ressources maximum"), QStringLiteral("maxResources"));
+    ruleConditionKey_ = new QLineEdit(rulePanel);
+    ruleConditionKey_->setObjectName(QStringLiteral("ruleConditionKey"));
+    ruleConditionKey_->setPlaceholderText(QStringLiteral("Clé d’étiquette (si applicable)"));
+    ruleConditionValue_ = new QLineEdit(rulePanel);
+    ruleConditionValue_->setObjectName(QStringLiteral("ruleConditionValue"));
+    ruleConditionValue_->setPlaceholderText(QStringLiteral("Valeur · CIDR, 9:18, tier=front, true, 40…"));
+    auto* insertRule = ui::button(QStringLiteral("Insérer la règle"), QStringLiteral("secondary"),
+                                  QStringLiteral("plus"), rulePanel);
+    insertRule->setObjectName(QStringLiteral("insertRuleButton"));
+    conditionRow->addWidget(ruleConditionKind_, 1);
+    conditionRow->addWidget(ruleConditionKey_, 1);
+    conditionRow->addWidget(ruleConditionValue_, 2);
+    conditionRow->addWidget(insertRule);
+    ruleLayout->addLayout(conditionRow);
+    editorLayout->addWidget(rulePanel);
     policyStatus_ = ui::label(QStringLiteral("JSON prêt à vérifier"), QStringLiteral("policyStatus"), editorCard);
     policyStatus_->setProperty("tone", QStringLiteral("muted"));
     editorLayout->addWidget(policyStatus_);
@@ -334,6 +379,7 @@ IdentityPage::IdentityPage(const ConsoleApi& api, QWidget* parent) : QWidget(par
     connect(addRole, &QPushButton::clicked, this, [this] { associate(QStringLiteral("role")); });
     connect(validate, &QPushButton::clicked, this, [this] { validatePolicy(false); });
     connect(install, &QPushButton::clicked, this, [this] { validatePolicy(true); });
+    connect(insertRule, &QPushButton::clicked, this, &IdentityPage::insertStructuredRule);
     connect(simulate, &QPushButton::clicked, this, &IdentityPage::simulatePermission);
     connect(policies_, &QListWidget::currentRowChanged, this, [this](int row) {
         if (row < 0 || row >= policyRows_.size()) return;
@@ -514,6 +560,65 @@ void IdentityPage::validatePolicy(bool install) {
                                           : QStringLiteral("Politique validée par le service."), false);
                   if (install) loadPolicies();
               });
+}
+
+void IdentityPage::insertStructuredRule() {
+    QJsonParseError error;
+    auto document = QJsonDocument::fromJson(editor_->toPlainText().toUtf8(), &error);
+    if (error.error != QJsonParseError::NoError || !document.isObject()) {
+        policyStatus_->setText(QStringLiteral("JSON invalide · impossible d’insérer la règle"));
+        policyStatus_->setProperty("tone", QStringLiteral("error"));
+        theme::repolish(policyStatus_);
+        return;
+    }
+    auto root = document.object();
+    if (root.contains(QStringLiteral("statements")) && !root.value(QStringLiteral("statements")).isArray()) {
+        policyStatus_->setText(QStringLiteral("Le champ statements doit être un tableau JSON"));
+        policyStatus_->setProperty("tone", QStringLiteral("error"));
+        theme::repolish(policyStatus_);
+        return;
+    }
+    const auto action = ruleAction_->currentText().trimmed();
+    const auto resource = ruleResource_->text().trimmed();
+    if (action.isEmpty() || resource.isEmpty()) {
+        policyStatus_->setText(QStringLiteral("Renseignez une action et une ressource"));
+        policyStatus_->setProperty("tone", QStringLiteral("error"));
+        theme::repolish(policyStatus_);
+        return;
+    }
+    QJsonObject statement{{QStringLiteral("effect"), ruleEffect_->currentText()},
+                          {QStringLiteral("actions"), QJsonArray{action}},
+                          {QStringLiteral("resources"), QJsonArray{resource}}};
+    const auto conditionKind = ruleConditionKind_->currentData().toString();
+    if (!conditionKind.isEmpty()) {
+        const auto value = ruleConditionValue_->text().trimmed();
+        if (value.isEmpty()) {
+            policyStatus_->setText(QStringLiteral("Renseignez la valeur de la condition"));
+            policyStatus_->setProperty("tone", QStringLiteral("error"));
+            theme::repolish(policyStatus_);
+            return;
+        }
+        QJsonObject condition{{QStringLiteral("kind"), conditionKind},
+                              {QStringLiteral("value"), value}};
+        const auto key = ruleConditionKey_->text().trimmed();
+        if (!key.isEmpty()) condition.insert(QStringLiteral("key"), key);
+        if (!ruleConditionKey_->text().trimmed().isEmpty() || conditionKind == QStringLiteral("resourceTag")) {
+            if (key.isEmpty()) {
+                policyStatus_->setText(QStringLiteral("Renseignez la clé de l’étiquette"));
+                policyStatus_->setProperty("tone", QStringLiteral("error"));
+                theme::repolish(policyStatus_);
+                return;
+            }
+        }
+        statement.insert(QStringLiteral("conditions"), QJsonArray{condition});
+    }
+    auto statements = root.value(QStringLiteral("statements")).toArray();
+    statements.append(statement);
+    root.insert(QStringLiteral("statements"), statements);
+    editor_->setPlainText(QString::fromUtf8(QJsonDocument(root).toJson(QJsonDocument::Indented)));
+    policyStatus_->setText(QStringLiteral("Règle structurée insérée · validation métier requise"));
+    policyStatus_->setProperty("tone", QStringLiteral("success"));
+    theme::repolish(policyStatus_);
 }
 
 void IdentityPage::simulatePermission() {
