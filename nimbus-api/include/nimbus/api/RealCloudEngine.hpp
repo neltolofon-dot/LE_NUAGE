@@ -87,6 +87,8 @@ public:
     /// Reconcile at the current clock time; does not advance the shared clock.
     [[nodiscard]] contracts::Result<void> tick(const contracts::AuthContext&);
     [[nodiscard]] contracts::Result<void> settleUsage(const contracts::AuthContext&);
+    [[nodiscard]] contracts::Result<contracts::QuotaUsage> quotaUsage(
+        const contracts::AuthContext&);
     [[nodiscard]] contracts::Result<contracts::ResourceId> createDeployment(
         const contracts::AuthContext&, const f4::DeploymentConfig&, const std::string& key);
     [[nodiscard]] contracts::Result<void> requestRevision(
@@ -100,6 +102,11 @@ public:
         const contracts::ResourceId& replica, bool healthy);
 
 private:
+    [[nodiscard]] contracts::Result<contracts::ResourceId> createResourceImpl(
+        const contracts::AuthContext&, const contracts::ResourceSpec&, const std::string&,
+        const contracts::ResourceId* deployment, const contracts::ResourceId* replica);
+    [[nodiscard]] contracts::Result<void> projectDeployment(
+        const contracts::AuthContext&, const contracts::ResourceId&);
     struct Impl;
     std::unique_ptr<Impl> d_;
 };

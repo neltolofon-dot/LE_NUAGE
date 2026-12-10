@@ -2,6 +2,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QTableWidget>
+#include <QPlainTextEdit>
 #include <QtTest>
 #include "nimbus/console/MainWindow.hpp"
 #include "nimbus/console/ResourceModel.hpp"
@@ -12,18 +13,14 @@ private slots:
     void overviewStatesAreHonest() {
         nimbus::console::MainWindow window;
         const auto labels = window.findChildren<QLabel*>();
-        bool f9Pending = false;
-        bool f12Pending = false;
         QString allText;
         for (const auto* label : labels) allText += label->text() + QLatin1Char('\n');
-        f9Pending = allText.contains(QStringLiteral("F9 · Journal d’audit")) &&
-            allText.contains(QStringLiteral("intégration"));
-        f12Pending = allText.contains(QStringLiteral("F12 · Console complète")) &&
-            allText.contains(QStringLiteral("À réaliser"));
-        QVERIFY(f9Pending);
-        QVERIFY(f12Pending);
+        QVERIFY(allText.contains(QStringLiteral("Session")));
+        QVERIFY(!allText.contains(QStringLiteral("F12 · Console complète")));
         QCOMPARE(window.findChild<QTableWidget*>(QStringLiteral("auditTable"))->rowCount(), 0);
         QVERIFY(!window.findChild<QPushButton*>(QStringLiteral("refreshButton"))->isEnabled());
+        QVERIFY(window.findChild<QPushButton*>(QStringLiteral("createResourceButton")));
+        QVERIFY(window.findChild<QPlainTextEdit*>(QStringLiteral("policyEditor")));
     }
 
     void rejectsInvalidCredentialsWithoutNetworkWork() {

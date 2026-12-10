@@ -240,6 +240,48 @@ void BillingEngine::setQuota(const TenantId& tenant, const Quota& quota) {
     if(!query.exec()) throw StorageException("quota write");
 }
 
+Result<Quota> BillingEngine::getQuota(const TenantId& tenant) const {
+    if (!tenant.isValid()) return Error{ErrorCode::InvalidArgument, "quota"};
+    QSqlQuery query(db_);
+    if (!query.prepare("SELECT max_vms,max_cpu_milli,max_ram_mib,max_storage_mib,"
+                       "max_networks,soft_spend,hard_spend FROM quotas WHERE tenant_id=?"))
+        return Error{ErrorCode::StorageFailure, "quota"};
+    query.addBindValue(QString::fromStdString(tenant.toString()));
+    if (!query.exec()) return Error{ErrorCode::StorageFailure, "quota"};
+    if (!query.next()) return Quota{};
+    for (int column=0; column<7; ++column) {
+        const auto type=query.value(column).typeId();
+        if (type!=QMetaType::LongLong && type!=QMetaType::Int)
+            return Error{ErrorCode::StorageFailure, "quota"};
+    }
+    if (query.value(0).toLongLong()>std::numeric_limits<std::int32_t>::max() ||
+        query.value(4).toLongLong()>std::numeric_limits<std::int32_t>::max())
+        return Error{ErrorCode::StorageFailure, "quota"};
+    Quota quota;
+    quota.maxVms = query.value(0).toInt();
+    quota.maxCpuMilli = query.value(1).toLongLong();
+    quota.maxRamMiB = query.value(2).toLongLong();
+    quota.maxStorageMiB = query.value(3).toLongLong();
+    quota.maxNetworks = query.value(4).toInt();
+    quota.softSpendLimit = query.value(5).toLongLong();
+    quota.hardSpendLimit = query.value(6).toLongLong();
+    if (quota.maxVms < 0 || quota.maxCpuMilli < 0 || quota.maxRamMiB < 0 ||
+        quota.maxStorageMiB < 0 || quota.maxNetworks < 0 || quota.softSpendLimit < 0 ||
+        quota.hardSpendLimit < 0 ||
+        (quota.hardSpendLimit > 0 && quota.softSpendLimit > quota.hardSpendLimit))
+        return Error{ErrorCode::StorageFailure, "quota"};
+    return quota;
+}
+
+Result<std::vector<UsageEvent>> BillingEngine::usageEvents(
+    const TenantId& tenant, Tick from, Tick to) const try {
+    if (!tenant.isValid() || from < 0 || to < from || to - from > 366LL * 24 * 3600 * 1000)
+        return Error{ErrorCode::InvalidArgument, "période invalide"};
+    return meter_.events(tenant, from, to);
+} catch (const NimbusException& e) {
+    return Error{e.code(), "mesures indisponibles"};
+}
+
 Result<Invoice> BillingEngine::invoice(const TenantId& tenant, Tick from, Tick to) const try {
     if (!tenant.isValid() || from < 0 || to < from || to - from > 366LL * 24 * 3600 * 1000) {
         return Error{ErrorCode::InvalidArgument, "période invalide"};

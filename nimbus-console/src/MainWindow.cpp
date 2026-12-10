@@ -15,17 +15,48 @@
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QGroupBox>
 #include <QFrame>
 #include <QRegularExpression>
 #include <QStatusBar>
 #include <QThread>
 #include <QWidget>
+#include <QPlainTextEdit>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QInputDialog>
+#include <QMessageBox>
+#include <QTimer>
+#include <QJsonParseError>
+#include <QRandomGenerator>
+#include <QSyntaxHighlighter>
+#include <QTextCharFormat>
+#include <QTextDocument>
 #include <memory>
 #include "nimbus/api/Server.hpp"
+#include "nimbus/api/Protocol.hpp"
 
 namespace nimbus::console {
 namespace {
+class JsonHighlighter final : public QSyntaxHighlighter {
+public:
+    explicit JsonHighlighter(QTextDocument* document) : QSyntaxHighlighter(document) {}
+protected:
+    void highlightBlock(const QString& text) override {
+        static const QRegularExpression tokens(QStringLiteral("\"(?:\\\\.|[^\"\\\\])*\"(?=\\s*:) | \"(?:\\\\.|[^\"\\\\])*\" | -?\\b\\d+(?:\\.\\d+)?\\b | \\b(?:true|false|null)\\b"),
+                                                QRegularExpression::ExtendedPatternSyntaxOption);
+        QTextCharFormat format;
+        auto match = tokens.globalMatch(text);
+        while (match.hasNext()) {
+            const auto item = match.next();
+            const auto value = item.captured();
+            format.setForeground(value.startsWith(QLatin1Char('"')) ? QColor(QStringLiteral("#9bd9bd")) :
+                QColor(QStringLiteral("#e5b879")));
+            setFormat(item.capturedStart(), item.capturedLength(), format);
+        }
+    }
+};
 QString endpointError(nimbus::contracts::ErrorCode code) {
     using nimbus::contracts::ErrorCode;
     switch (code) {
@@ -70,6 +101,7 @@ MainWindow::MainWindow(QByteArray keyId, QByteArray secretHex, QWidget* parent, 
     top->addLayout(brand);
     top->addStretch();
     connectionLabel_ = new QLabel(QStringLiteral("●  Non connecté"), root);
+    connectionLabel_->setObjectName(QStringLiteral("connectionLabel"));
     connectionLabel_->setStyleSheet(QStringLiteral("color:#a2adb2;background:#1c252d;border-radius:14px;padding:8px 13px;"));
     top->addWidget(connectionLabel_, 0, Qt::AlignTop);
     page->addLayout(top);
@@ -93,10 +125,10 @@ MainWindow::MainWindow(QByteArray keyId, QByteArray secretHex, QWidget* parent, 
         l->addWidget(v);
         status->addWidget(box, 1);
     };
-    addStatus(QStringLiteral("F5 · Identités & accès"), QStringLiteral("Livré · bibliothèque"), QStringLiteral("#62d7ad"));
-    addStatus(QStringLiteral("F7 · API sécurisée"), QStringLiteral("Livré · TCP signé"), QStringLiteral("#62d7ad"));
-    addStatus(QStringLiteral("F9 · Journal d’audit"), QStringLiteral("Bibliothèque · intégration"), QStringLiteral("#f0b36e"));
-    addStatus(QStringLiteral("F12 · Console complète"), QStringLiteral("À réaliser"), QStringLiteral("#a2adb2"));
+    addStatus(QStringLiteral("Ressources"), QStringLiteral("Non chargé"), QStringLiteral("#a2adb2"));
+    addStatus(QStringLiteral("Moteur"), QStringLiteral("État serveur"), QStringLiteral("#a2adb2"));
+    addStatus(QStringLiteral("Audit"), QStringLiteral("Non chargé"), QStringLiteral("#a2adb2"));
+    addStatus(QStringLiteral("Session"), QStringLiteral("Locale · signée"), QStringLiteral("#a2adb2"));
     page->addLayout(status);
 
     auto* login = new QGroupBox(QStringLiteral("Connexion au serveur local"), root);
@@ -185,7 +217,40 @@ MainWindow::MainWindow(QByteArray keyId, QByteArray secretHex, QWidget* parent, 
     resourceFilter_.setSourceModel(&resourceModel_);
     resourceView_->setModel(&resourceFilter_);
     resourceView_->setAlternatingRowColors(true);
+    connect(resourceView_, &QTreeView::doubleClicked, this, [this](const QModelIndex& proxyIndex) {
+        const auto sourceIndex = resourceFilter_.mapToSource(proxyIndex);
+        const auto id = resourceModel_.index(sourceIndex.row(), 0).data(Qt::UserRole).toString();
+        if (id.isEmpty()) {
+            showMessage(QStringLiteral("Identifiant de ressource indisponible."), true);
+            return;
+        }
+        bool accepted = false;
+        const int desired = QInputDialog::getInt(this, QStringLiteral("État souhaité"),
+            QStringLiteral("État désiré (1 à 4)"), 1, 1, 4, 1, &accepted);
+        if (!accepted) return;
+        if (QMessageBox::question(this, QStringLiteral("Confirmer le changement"),
+                QStringLiteral("Appliquer cet état désiré à la ressource sélectionnée ?")) != QMessageBox::Yes)
+            return;
+        apiCall(QStringLiteral("POST"), QStringLiteral("/resources/%1/desired").arg(id),
+            QJsonObject{{QStringLiteral("desired"), desired}, {QStringLiteral("idempotencyKey"), 1}},
+            [this](QByteArray, QString error) { if (error.isEmpty()) loadResources(); });
+    });
     resourceLayout->addWidget(resourceView_);
+    auto* createRow = new QHBoxLayout;
+    resourceKind_ = new QComboBox(resourceTab);
+    resourceKind_->setObjectName(QStringLiteral("resourceKind"));
+    resourceKind_->addItems({QStringLiteral("VirtualMachine"), QStringLiteral("Container"),
+        QStringLiteral("Volume"), QStringLiteral("Network")});
+    resourceName_ = new QLineEdit(resourceTab);
+    resourceName_->setObjectName(QStringLiteral("resourceName"));
+    resourceName_->setPlaceholderText(QStringLiteral("Nom de la ressource"));
+    auto* createButton = new QPushButton(QStringLiteral("Créer"), resourceTab);
+    createButton->setObjectName(QStringLiteral("createResourceButton"));
+    createRow->addWidget(resourceKind_);
+    createRow->addWidget(resourceName_, 1);
+    createRow->addWidget(createButton);
+    resourceLayout->addLayout(createRow);
+    connect(createButton, &QPushButton::clicked, this, &MainWindow::createResource);
     tabs->addTab(resourceTab, QStringLiteral("Ressources"));
 
     auto* topologyTab = new QWidget(tabs);
@@ -194,6 +259,129 @@ MainWindow::MainWindow(QByteArray keyId, QByteArray secretHex, QWidget* parent, 
     topology_->setObjectName(QStringLiteral("topologyView"));
     topologyLayout->addWidget(topology_);
     tabs->addTab(topologyTab, QStringLiteral("Topologie"));
+    auto* toolsTab = new QWidget(tabs);
+    auto* toolsLayout = new QVBoxLayout(toolsTab);
+    auto* dashboardSummary = new QLabel(QStringLiteral("Les indicateurs du service s’affichent ici après lecture autorisée."), toolsTab);
+    dashboardSummary->setObjectName(QStringLiteral("dashboardSummary"));
+    dashboardSummary->setWordWrap(true);
+    dashboardSummary->setStyleSheet(QStringLiteral("background:#171f27;border:1px solid #29343d;border-radius:8px;padding:14px;"));
+    auto* policyEdit = new QPlainTextEdit(toolsTab);
+    policyEdit->setObjectName(QStringLiteral("policyEditor"));
+    policyEdit->setPlaceholderText(QStringLiteral("Document JSON de politique"));
+    policyEdit->setPlainText(QStringLiteral("{\n  \"rules\": []\n}"));
+    new JsonHighlighter(policyEdit->document());
+    auto* jsonStatus = new QLabel(QStringLiteral("JSON prêt à vérifier"), toolsTab);
+    jsonStatus->setObjectName(QStringLiteral("policyStatus"));
+    auto* validationTimer = new QTimer(policyEdit);
+    validationTimer->setSingleShot(true);
+    validationTimer->setInterval(250);
+    connect(policyEdit, &QPlainTextEdit::textChanged, validationTimer,
+            qOverload<>(&QTimer::start));
+    connect(validationTimer, &QTimer::timeout, toolsTab, [policyEdit, jsonStatus] {
+        QJsonParseError error;
+        QJsonDocument::fromJson(policyEdit->toPlainText().toUtf8(), &error);
+        jsonStatus->setText(error.error == QJsonParseError::NoError
+            ? QStringLiteral("JSON valide · vérification métier disponible")
+            : QStringLiteral("JSON invalide · ligne %1").arg(error.offset));
+        jsonStatus->setStyleSheet(error.error == QJsonParseError::NoError
+            ? QStringLiteral("color:#92aaa1") : QStringLiteral("color:#f0b36e"));
+    });
+    auto* actionRow = new QGridLayout;
+    auto actionIndex = std::make_shared<int>(0);
+    const auto addAction = [this, actionRow, actionIndex, toolsTab](const QString& label,
+        const QString& method, const QString& path, bool prompt) {
+        auto* button = new QPushButton(label, toolsTab);
+        const int index = (*actionIndex)++;
+        actionRow->addWidget(button, index / 3, index % 3);
+        connect(button, &QPushButton::clicked, this, [this, method, path, prompt, toolsTab] {
+            QJsonObject payload;
+            if (prompt) {
+                bool accepted = false;
+                const auto raw = QInputDialog::getMultiLineText(toolsTab, QStringLiteral("Requête API"),
+                    QStringLiteral("Corps JSON (les clés sensibles ne sont pas conservées)"),
+                    QStringLiteral("{}"), &accepted);
+                if (!accepted) return;
+                QJsonParseError parseError;
+                const auto doc = QJsonDocument::fromJson(raw.toUtf8(), &parseError);
+                if (parseError.error != QJsonParseError::NoError || !doc.isObject()) {
+                    QMessageBox::warning(toolsTab, QStringLiteral("JSON invalide"), QStringLiteral("Saisissez un objet JSON valide."));
+                    return;
+                }
+                payload = doc.object();
+            }
+            apiCall(method, path, payload);
+        });
+    };
+    addAction(QStringLiteral("Valider la politique"), QStringLiteral("POST"), QStringLiteral("/policies/validate"), true);
+    addAction(QStringLiteral("Enregistrer la politique"), QStringLiteral("POST"), QStringLiteral("/policies"), true);
+    addAction(QStringLiteral("Simuler les permissions"), QStringLiteral("POST"), QStringLiteral("/privileges/simulate"), true);
+    addAction(QStringLiteral("Avancer la simulation"), QStringLiteral("POST"), QStringLiteral("/simulation/advance"), true);
+    addAction(QStringLiteral("Injecter un événement"), QStringLiteral("POST"), QStringLiteral("/simulation/inject"), true);
+    addAction(QStringLiteral("Lister les secrets"), QStringLiteral("GET"), QStringLiteral("/secrets"), false);
+    addAction(QStringLiteral("Lister les privilèges"), QStringLiteral("GET"), QStringLiteral("/privileges"), false);
+    addAction(QStringLiteral("Lister les identités"), QStringLiteral("GET"), QStringLiteral("/identity"), false);
+    addAction(QStringLiteral("Lister les politiques"), QStringLiteral("GET"), QStringLiteral("/policies"), false);
+    addAction(QStringLiteral("Simuler une permission"), QStringLiteral("POST"), QStringLiteral("/permissions/simulate"), true);
+    addAction(QStringLiteral("Consulter les quotas"), QStringLiteral("GET"), QStringLiteral("/quotas"), false);
+    addAction(QStringLiteral("Modifier les quotas"), QStringLiteral("POST"), QStringLiteral("/quotas"), true);
+    addAction(QStringLiteral("Consulter l’usage"), QStringLiteral("GET"), QStringLiteral("/usage"), true);
+    addAction(QStringLiteral("Recalculer la facture"), QStringLiteral("GET"), QStringLiteral("/billing/recompute"), true);
+    addAction(QStringLiteral("Créer un utilisateur"), QStringLiteral("POST"), QStringLiteral("/identity/users"), true);
+    addAction(QStringLiteral("Créer un groupe"), QStringLiteral("POST"), QStringLiteral("/identity/groups"), true);
+    addAction(QStringLiteral("Créer un rôle"), QStringLiteral("POST"), QStringLiteral("/identity/roles"), true);
+    addAction(QStringLiteral("Ajouter un membre au groupe"), QStringLiteral("POST"), QStringLiteral("/identity/group-members"), true);
+    addAction(QStringLiteral("Associer un rôle"), QStringLiteral("POST"), QStringLiteral("/identity/role-members"), true);
+    addAction(QStringLiteral("Créer un secret"), QStringLiteral("POST"), QStringLiteral("/secrets"), true);
+    addAction(QStringLiteral("Lire un secret"), QStringLiteral("GET"), QStringLiteral("/secrets"), true);
+    addAction(QStringLiteral("Facture"), QStringLiteral("GET"), QStringLiteral("/billing/invoice"), true);
+    addAction(QStringLiteral("Télécharger CSV d’audit"), QStringLiteral("GET"), QStringLiteral("/audit.csv"), false);
+    auto* dashboardButton = new QPushButton(QStringLiteral("Actualiser les métriques"), toolsTab);
+    dashboardButton->setObjectName(QStringLiteral("dashboardButton"));
+    connect(dashboardButton, &QPushButton::clicked, this, [this, dashboardSummary] {
+        apiCall(QStringLiteral("GET"), QStringLiteral("/dashboard"), {}, [dashboardSummary](QByteArray body, QString error) {
+            if (!error.isEmpty()) {
+                dashboardSummary->setText(error);
+                return;
+            }
+            nimbus::api::Json root;
+            if (!nimbus::api::parseResponse(body, root) || !root.object()) {
+                dashboardSummary->setText(QStringLiteral("Réponse métrique illisible."));
+                return;
+            }
+            const auto& object = *root.object();
+            const auto stringValue = [&object](const char* key, const QString& missing) {
+                const auto it = object.find(QByteArray(key));
+                if (it == object.end()) return missing;
+                if (const auto* value = it->second.integer()) return QString::number(static_cast<qlonglong>(*value));
+                if (const auto* value = it->second.string()) return QString::fromUtf8(*value);
+                return missing;
+            };
+            const auto scope = stringValue("scope", QStringLiteral("inconnu"));
+            const auto fill = stringValue("fillRatioPermille", QStringLiteral("Non autorisé"));
+            const auto fragmentation = stringValue("fragmentationPermille", QStringLiteral("Non autorisé"));
+            QString fillText = fill;
+            QString fragmentText = fragmentation;
+            bool fillOk = false;
+            bool fragmentationOk = false;
+            const auto fillValue = fill.toLongLong(&fillOk);
+            const auto fragmentationValue = fragmentation.toLongLong(&fragmentationOk);
+            if (fillOk) fillText = QStringLiteral("%1%").arg(static_cast<double>(fillValue) / 10.0, 0, 'f', 1);
+            if (fragmentationOk) fragmentText = QStringLiteral("%1%").arg(static_cast<double>(fragmentationValue) / 10.0, 0, 'f', 1);
+            dashboardSummary->setText(QStringLiteral("Portée : %1   ·   Remplissage : %2   ·   Fragmentation : %3\nCoût : %4   ·   Appels/s × 1000 : %5   ·   Alertes : %6\nRessources : %7   ·   En exécution : %8   ·   Tick : %9")
+                .arg(scope, fillText, fragmentText, stringValue("cost", QStringLiteral("—")),
+                     stringValue("callsPerSecondMilli", QStringLiteral("—")),
+                     stringValue("activeAlerts", QStringLiteral("—")),
+                     stringValue("resourceCount", QStringLiteral("—")),
+                     stringValue("runningResources", QStringLiteral("—")),
+                     stringValue("at", QStringLiteral("—"))));
+        });
+    });
+    toolsLayout->addWidget(dashboardButton);
+    toolsLayout->addWidget(dashboardSummary);
+    toolsLayout->addWidget(policyEdit, 1);
+    toolsLayout->addWidget(jsonStatus);
+    toolsLayout->addLayout(actionRow);
+    tabs->addTab(toolsTab, QStringLiteral("Accès & simulation"));
     page->addWidget(tabs, 1);
     messageLabel_ = new QLabel(QStringLiteral("Connectez-vous pour charger les événements réellement disponibles."), root);
     messageLabel_->setObjectName(QStringLiteral("messageLabel"));
@@ -201,7 +389,11 @@ MainWindow::MainWindow(QByteArray keyId, QByteArray secretHex, QWidget* parent, 
     messageLabel_->setWordWrap(true);
     page->addWidget(messageLabel_);
     setCentralWidget(root);
-    statusBar()->showMessage(QStringLiteral("La console n’enregistre ni clé ni jeton dans ses préférences."));
+    statusBar()->showMessage(QStringLiteral("Connexion signée au service local · aucun secret enregistré."));
+    auto* refreshTimer = new QTimer(this);
+    refreshTimer->setInterval(30000);
+    connect(refreshTimer, &QTimer::timeout, this, &MainWindow::loadResources);
+    refreshTimer->start();
 }
 
 MainWindow::~MainWindow() {
@@ -230,6 +422,10 @@ void MainWindow::clearSession() {
     token_.clear();
     secret_.clear();
     keyId_.clear();
+    if (apiSession_) {
+        apiSession_->deleteLater();
+        apiSession_ = nullptr;
+    }
     resourceModel_.setRows({});
     if(topology_) topology_->setResources({});
     refreshButton_->setEnabled(false);
@@ -291,6 +487,18 @@ void MainWindow::authenticate() {
                 return;
             }
             token_ = token;
+            apiSession_ = new ApiSession(port_, keyId_, secret_, token_, this);
+            connect(apiSession_, &ApiSession::completed, this,
+                [this](quint64 requestId, QString, QByteArray body, QString error) {
+                    if (requestId != pendingRequest_) return;
+                    auto callback = std::move(pendingDone_);
+                    pendingRequest_ = 0;
+                    pendingDone_ = nullptr;
+                    connectButton_->setEnabled(true);
+                    refreshButton_->setEnabled(!token_.isEmpty());
+                    if (!error.isEmpty()) showMessage(error, true);
+                    if (callback) callback(body, error);
+                });
             connectionLabel_->setText(QStringLiteral("●  Session active"));
             connectionLabel_->setStyleSheet(QStringLiteral("color:#62d7ad;background:#1c252d;border-radius:14px;padding:8px 13px;"));
             connectButton_->setText(QStringLiteral("Se déconnecter"));
@@ -334,96 +542,36 @@ void MainWindow::applyResourceRows(const QByteArray& body) {
 }
 
 void MainWindow::loadResources() {
-    if (token_.isEmpty() || task_) return;
-    const auto secret = secret_;
-    const auto key = keyId_;
-    const auto token = token_;
-    const auto port = port_;
-    const auto epoch = static_cast<quint64>(QDateTime::currentMSecsSinceEpoch());
-    auto* thread = QThread::create([this, secret, key, token, port, epoch] {
-        nimbus::api::TcpApiClient client(port, secret, 5000);
-        nimbus::contracts::ApiRequest request;
-        request.method = "GET";
-        request.path = "/snapshot";
-        request.keyId = key.toStdString();
-        request.body = QJsonDocument(QJsonObject{{QStringLiteral("sessionToken"), QString::fromUtf8(token)}})
-                           .toJson(QJsonDocument::Compact).toStdString();
-        request.timestamp = static_cast<nimbus::contracts::Tick>(epoch);
-        const auto result = client.call(request);
-        QByteArray body;
-        QString error;
-        if (result && result.value().status >= 200 && result.value().status < 300) {
-            body = QByteArray::fromStdString(result.value().body);
-        } else error=endpointError(result ? result.value().code : result.code());
-        QMetaObject::invokeMethod(this, [this, thread = QThread::currentThread(), body, error] {
-            finishTask(thread);
+    if (token_.isEmpty() || task_ || !apiSession_ || apiSession_->isBusy()) return;
+    apiCall(QStringLiteral("GET"), QStringLiteral("/snapshot"), {},
+        [this](QByteArray body, QString error) {
             if (!error.isEmpty()) {
                 applyResourceRows("[]");
-                showMessage(error,true);
                 return;
             }
             if (!body.isEmpty()) applyResourceRows(body);
             loadAudit();
-        }, Qt::QueuedConnection);
-    });
-    task_ = thread;
-    thread->start();
+        });
 }
 
 void MainWindow::loadAudit() {
-    if (task_ || token_.isEmpty()) return;
+    if (task_ || token_.isEmpty() || !apiSession_ || apiSession_->isBusy()) return;
     refreshButton_->setEnabled(false);
     showMessage(QStringLiteral("Chargement du journal…"));
-    const auto secret = secret_;
-    const auto key = keyId_;
-    const auto token = token_;
-    const auto port = port_;
-    const auto epoch = static_cast<quint64>(QDateTime::currentMSecsSinceEpoch());
-    auto* thread = QThread::create([this, secret, key, token, port, epoch] {
-        nimbus::api::TcpApiClient client(port, secret, 5000);
-        QString error;
-        const auto auditResult = [&] {
-            nimbus::contracts::ApiRequest req;
-            req.method = "GET"; req.path = "/audit"; req.keyId = key.toStdString();
-            req.body = QJsonDocument(QJsonObject{{QStringLiteral("sessionToken"),QString::fromUtf8(token)},
-                {QStringLiteral("limit"),100}}).toJson(QJsonDocument::Compact).toStdString();
-            req.timestamp = static_cast<nimbus::contracts::Tick>(epoch);
-            const auto result = client.call(req);
-            if (!result) { error = endpointError(result.code()); return QJsonArray{}; }
-            if (result.value().status < 200 || result.value().status >= 300) { error=endpointError(result.value().code); return QJsonArray{}; }
-            const auto doc = QJsonDocument::fromJson(QByteArray::fromStdString(result.value().body));
-            return doc.isArray() ? doc.array() : QJsonArray{};
-        }();
-        QString anomalyError;
-        nimbus::contracts::ApiRequest anomaly;
-        anomaly.method="GET"; anomaly.path="/audit/anomalies"; anomaly.keyId=key.toStdString();
-        anomaly.body=QJsonDocument(QJsonObject{{QStringLiteral("sessionToken"),QString::fromUtf8(token)},
-            {QStringLiteral("limit"),100}}).toJson(QJsonDocument::Compact).toStdString();
-        anomaly.timestamp=static_cast<nimbus::contracts::Tick>(epoch);
-        const auto anomalies=client.call(anomaly);
-        if (!anomalies && error.isEmpty()) anomalyError=endpointError(anomalies.code());
-        else if (anomalies && (anomalies.value().status < 200 || anomalies.value().status >= 300) && error.isEmpty())
-            anomalyError=endpointError(anomalies.value().code);
-        QJsonArray anomalyResult;
-        if (anomalies && anomalies.value().status >= 200 && anomalies.value().status < 300) {
-            const auto doc=QJsonDocument::fromJson(QByteArray::fromStdString(anomalies.value().body));
-            if (doc.isArray()) anomalyResult=doc.array();
-        }
-        const QString finalError = !error.isEmpty() ? error : anomalyError;
-        QMetaObject::invokeMethod(this, [this, thread=QThread::currentThread(), auditResult, anomalyResult, finalError] {
-            finishTask(thread);
-            if (!finalError.isEmpty()) {
-                if (finalError.contains(QStringLiteral("session"), Qt::CaseInsensitive) ||
-                    finalError.contains(QStringLiteral("identifiants"), Qt::CaseInsensitive)) {
-                    clearSession();
-                    auditTable_->setRowCount(0);
-                    connectionLabel_->setText(QStringLiteral("●  Session expirée"));
-                    connectionLabel_->setStyleSheet(QStringLiteral("color:#f0b36e;background:#1c252d;border-radius:14px;padding:8px 13px;"));
-                    connectButton_->setText(QStringLiteral("Se connecter"));
-                }
-                showMessage(finalError, true);
-                return;
-            }
+    apiCall(QStringLiteral("GET"), QStringLiteral("/audit"),
+        QJsonObject{{QStringLiteral("limit"), 100}},
+        [this](QByteArray auditBody, QString error) {
+            if (!error.isEmpty()) return;
+            const auto auditDoc = QJsonDocument::fromJson(auditBody);
+            const auto auditResult = auditDoc.isArray() ? auditDoc.array() :
+                auditDoc.object().value(QStringLiteral("events")).toArray();
+            apiCall(QStringLiteral("GET"), QStringLiteral("/audit/anomalies"),
+                QJsonObject{{QStringLiteral("limit"), 100}},
+                [this, auditResult](QByteArray anomalyBody, QString anomalyError) {
+                    if (!anomalyError.isEmpty()) return;
+                    const auto doc = QJsonDocument::fromJson(anomalyBody);
+                    const auto anomalyResult = doc.isArray() ? doc.array() :
+                        doc.object().value(QStringLiteral("anomalies")).toArray();
             auditTable_->setRowCount(auditResult.size()+anomalyResult.size());
             for (int row=0; row<auditResult.size()+anomalyResult.size(); ++row) {
                 const bool isAnomaly=row>=auditResult.size();
@@ -442,9 +590,54 @@ void MainWindow::loadAudit() {
             }
             showMessage(auditResult.isEmpty() && anomalyResult.isEmpty() ? QStringLiteral("Aucun événement retourné par le serveur.") :
                 QStringLiteral("%1 événement(s), %2 anomalie(s) reçus du serveur.").arg(auditResult.size()).arg(anomalyResult.size()));
-        }, Qt::QueuedConnection);
-    });
-    task_ = thread;
-    thread->start();
+                });
+        });
+}
+
+void MainWindow::apiCall(QString method, QString path, QJsonObject payload,
+                         std::function<void(QByteArray, QString)> done) {
+    if (task_ || token_.isEmpty() || !apiSession_ || apiSession_->isBusy()) {
+        if (done) done({}, QStringLiteral("Une requête est déjà en cours ou la session est fermée."));
+        return;
+    }
+    const auto requestId = ++requestSerial_;
+    pendingRequest_ = requestId;
+    pendingDone_ = std::move(done);
+    connectButton_->setEnabled(false);
+    refreshButton_->setEnabled(false);
+    showMessage(QStringLiteral("Requête en cours…"));
+    if (!apiSession_->request(method, path, payload, requestId)) {
+        auto callback = std::move(pendingDone_);
+        pendingRequest_ = 0;
+        connectButton_->setEnabled(true);
+        refreshButton_->setEnabled(true);
+        const QString error = QStringLiteral("Impossible de démarrer la requête.");
+        showMessage(error, true);
+        if (callback) callback({}, error);
+    }
+}
+
+void MainWindow::createResource() {
+    const auto name = resourceName_->text().trimmed();
+    if (name.isEmpty() || name.size() > 128) {
+        showMessage(QStringLiteral("Saisissez un nom de 1 à 128 caractères."), true);
+        return;
+    }
+    QJsonObject payload{{QStringLiteral("kind"), resourceKind_->currentText()},
+                        {QStringLiteral("name"), name},
+                        {QStringLiteral("idempotencyKey"), 1},
+                        {QStringLiteral("cpuMilli"), 0},
+                        {QStringLiteral("ramMiB"), 0},
+                        {QStringLiteral("storageMiB"), 0}};
+    if (resourceKind_->currentText() == QStringLiteral("VirtualMachine") ||
+        resourceKind_->currentText() == QStringLiteral("Container"))
+        payload.insert(QStringLiteral("image"), QStringLiteral("local"));
+    apiCall(QStringLiteral("POST"), QStringLiteral("/resources"), payload,
+        [this](QByteArray, QString error) {
+            if (error.isEmpty()) {
+                resourceName_->clear();
+                loadResources();
+            }
+        });
 }
 }

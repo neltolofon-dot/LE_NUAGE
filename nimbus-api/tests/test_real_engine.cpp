@@ -128,7 +128,7 @@ private slots:
         }
     }
 
-    void realControllerAutoscaleRolloutAndRestartBlock() {
+    void realControllerAutoscaleRolloutAndRestart() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
         ManualSimClock clock(1000);
@@ -214,10 +214,17 @@ private slots:
             QCOMPARE(view.value().currentRevision, std::string("v1"));
             QVERIFY(view.value().metrics.rollbacks > 0);
         }
-        api::RealCloudEngine reopened(dir.filePath("engine.sqlite"), clock, ids,
-                                       nullptr, nullptr, nullptr);
-        QCOMPARE(reopened.deploymentSnapshot(ctx, deployment).code(), ErrorCode::PreconditionFailed);
-        QCOMPARE(reopened.tick(ctx).code(), ErrorCode::PreconditionFailed);
+        ManualSimClock restartedClock(0);
+        api::RealCloudEngine reopened(dir.filePath("engine.sqlite"), restartedClock, ids,
+                                        nullptr, nullptr, nullptr);
+        auto restored = reopened.deploymentSnapshot(ctx, deployment);
+        QVERIFY2(restored, restored ? "" : restored.error().detail.c_str());
+        QCOMPARE(restored.value().currentRevision, std::string("v1"));
+        QCOMPARE(restored.value().desiredInstances, std::size_t(2));
+        QCOMPARE(restored.value().metrics.rollbacks, std::uint64_t(1));
+        const auto count = reopened.listResources(ctx, {}).value().size();
+        QVERIFY(reopened.tick(ctx));
+        QCOMPARE(reopened.listResources(ctx, {}).value().size(), count);
     }
 };
 

@@ -141,7 +141,7 @@ int main(int argc,char** argv) {
             if(!policies) { err<<"Demo policy lookup failed.\n"; return 2; }
             bool provisioned=false;
             for(const auto& p:policies.value())
-                if(p.tenant==tenant && p.name=="local-engine-demo" &&
+                if(p.tenant==tenant && p.name=="local-f12-demo-v1" &&
                    std::find(p.attachedUsers.begin(),p.attachedUsers.end(),actor)!=p.attachedUsers.end())
                     provisioned=true;
             if(!provisioned) {
@@ -149,14 +149,17 @@ int main(int argc,char** argv) {
                 const auto userText=QByteArray::fromStdString(actor.toString());
                 const auto tenantText=QByteArray::fromStdString(tenant.toString());
                 const Json policy=Json::Object{
-                    {"version","2026-10-01"},{"name","local-engine-demo"},
+                    {"version","2026-10-01"},{"name","local-f12-demo-v1"},
                     {"attachedUsers",Json::Array{userText}},{"attachedRoles",Json::Array{}},
                     {"statements",Json::Array{Json::Object{
                         {"sid","local-demo-operations"},{"effect","Allow"},
                         {"actions",Json::Array{"nimbus:resource:read","nimbus:resource:create",
                             "nimbus:resource:update","nimbus:audit:read","nimbus:iam:analyze",
                             "nimbus:iam:policy:write",
-                            "nimbus:billing:read","nimbus:secret:write","nimbus:secret:read",
+                            "nimbus:iam:policy:read","nimbus:iam:identity:read",
+                            "nimbus:iam:identity:write","nimbus:platform:read",
+                            "nimbus:billing:read","nimbus:billing:manage",
+                            "nimbus:secret:write","nimbus:secret:read",
                             "nimbus:simulation:inject"}},
                         {"resources",Json::Array{QByteArray("nimbus:tenant/")+tenantText+"/*"}},
                         {"conditions",Json::Array{}}}}}};

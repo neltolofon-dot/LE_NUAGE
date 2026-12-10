@@ -20,7 +20,7 @@ statut initial. Aucun test IAM ne valide le moteur cloud réel ni les scènes fi
 | F9 — Audit et détection | Nel | Chaque appel : qui, quoi, origine, date, résultat et politique appliquée ; journal chaîné par condensats. Détection des rafales, énumérations inexistantes, refus répétés et origines inhabituelles. Export CSV protégé contre injection de formule. | non implémenté |
 | F10 — Mesure, quotas, facturation | Nel | Mesure périodique : heures de calcul par gabarit, stockage et trafic. Quotas souples/durs. Tarifs par paliers, facture PDF, calculs entiers, arrondis documentés ; recalcul indépendant de vérification. | non implémenté |
 | F11 — Pannes et chaos | Steve | Pannes d’hôte, zone, liaison ; latences et pertes simulées reproductibles par graine. Dégradation propre, services critiques prioritaires, réparation automatique par contrôleurs et état clair dans la console. | non implémenté |
-| F12 — Console Qt | Nel | Arbre Model/View filtré par locataire, état, étiquette. Topologie dessinée : zones, hôtes, machines, réseaux et flux, couleurs d’état et animation des réparations. Éditeur de politiques avec coloration, validation en direct et simulateur. Tableau de bord remplissage, coûts, appels/seconde et alertes. Aucun traitement long dans le fil UI. | non implémenté |
+| F12 — Console Qt | Nel | Arbre Model/View filtré par locataire, état, étiquette. Topologie dessinée : zones, hôtes, machines, réseaux et flux, couleurs d’état et animation des réparations. Éditeur de politiques avec coloration, validation en direct et simulateur. Tableau de bord remplissage, coûts, appels/seconde et alertes. Aucun traitement long dans le fil UI. | partiel — suivi en fin de document |
 
 ## Matrice sécurité complète
 
@@ -118,3 +118,12 @@ identiques octet pour octet.
 Il s'agit des scènes moteur via `hotes`, pas encore de scènes pilotées par la
 console/API ni d'une facture F10. Le cahier des charges comporte **sept scènes**,
 pas dix ; S1–S10 sont les propriétés de sécurité.
+
+
+## Suivi F12 — lot du 10/12
+
+| Élément | État vérifié | Limites |
+|---|---|---|
+| F12 — parcours Qt | Connexion signée, tableau de bord, ressources filtrables, topologie QPainter, éditeur JSON coloré et validé, politiques/identités/secrets/facture/audit/simulation via `IApiClient` dans des workers. Tests widgets sur TCP réel. | Grille d'actions JSON pour certaines opérations avancées ; pas de dialogues dédiés pour chaque association IAM. |
+| Reprise F4 | Journal horodaté avec bande d'IDs et config sérialisée ; rejeu exact après redémarrage pendant scaling/rollout/rollback, projection sans duplication. | Anciens déploiements sans journal refusés de façon ciblée ; pas de rejeu du monde ni de la facturation. |
+| Qt | QMainWindow à onglets, Model/View/proxy, QPainter, souris/clavier, QTimer, QSettings, signaux/slots avec contexte, confirmation des changements. | Aucun branding définitif ; style existant conservé. |

@@ -79,6 +79,13 @@ private slots:
         quota.maxCpuMilli = 4000; quota.maxRamMiB = 8192; quota.maxStorageMiB = 1000;
         quota.softSpendLimit = 100; quota.hardSpendLimit = 500;
         billing.setQuota(tenant, quota);
+        const auto storedQuota = billing.getQuota(tenant);
+        QVERIFY(storedQuota);
+        QCOMPARE(storedQuota.value().maxCpuMilli, quota.maxCpuMilli);
+        QCOMPARE(storedQuota.value().hardSpendLimit, quota.hardSpendLimit);
+        const auto foreignTenant = makeId<TenantId>(ids);
+        QVERIFY(billing.getQuota(foreignTenant));
+        QCOMPARE(billing.getQuota(foreignTenant).value().maxCpuMilli, std::int64_t{0});
         QCOMPARE(billing.checkQuota(tenant, Capacity{2000, 1024, 10}).value().kind,
                  QuotaDecisionKind::Within);
         QCOMPARE(billing.checkQuota(tenant, Capacity{5000, 1024, 10}).value().kind,
@@ -118,6 +125,10 @@ private slots:
         QCOMPARE(meter.events(event.tenant,0,100).size(),std::size_t{1});
         BillingEngine billing(dir.filePath("billing.sqlite"),meter);
         QCOMPARE(billing.invoice(event.tenant,1,100).code(),ErrorCode::ValidationFailed);
+        QVERIFY(billing.usageEvents(event.tenant,0,100));
+        QCOMPARE(billing.usageEvents(event.tenant,0,100).value().size(),std::size_t{1});
+        QCOMPARE(billing.usageEvents(event.tenant,1,100).code(),ErrorCode::ValidationFailed);
+        QCOMPARE(billing.usageEvents(event.tenant,100,0).code(),ErrorCode::InvalidArgument);
         ++event.cpuSeconds;
         QCOMPARE(meter.recordOnce("interval-1",event).code(),ErrorCode::Conflict);
     }

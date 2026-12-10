@@ -46,6 +46,52 @@ struct ResourceLess {
     }
 };
 
+// F4 owns no persistent state. Replay must use a private clock and an exact
+// identifier tape, never the live adapter clock or its allocation stream.
+class ControllerIds final : public IIdGenerator {
+public:
+    explicit ControllerIds(IIdGenerator& source) : source_(source) {}
+
+    StrongId<OpaqueTag> next128() override {
+        if (replaying_) {
+            if (position_ >= tape_.size())
+                throw StorageException("controller identifier tape exhausted");
+            return tape_[position_++];
+        }
+        auto id = source_.next128();
+        tape_.push_back(id);
+        return id;
+    }
+
+    void record() {
+        replaying_ = false;
+        position_ = 0;
+        tape_.clear();
+    }
+
+    void replay(std::vector<StrongId<OpaqueTag>> tape) {
+        tape_ = std::move(tape);
+        position_ = 0;
+        replaying_ = true;
+    }
+
+    [[nodiscard]] bool consumed() const noexcept {
+        return !replaying_ || position_ == tape_.size();
+    }
+
+    [[nodiscard]] std::size_t consumedCount() const noexcept { return position_; }
+
+    [[nodiscard]] const std::vector<StrongId<OpaqueTag>>& tape() const noexcept {
+        return tape_;
+    }
+
+private:
+    IIdGenerator& source_;
+    std::vector<StrongId<OpaqueTag>> tape_;
+    std::size_t position_ = 0;
+    bool replaying_ = false;
+};
+
 const char* const kDemoImage = "nimbus/debian:12";
 const char* const kDemoFlavor = "standard-1";
 const char* const kDemoZoneA = "harmattan-a";
@@ -65,6 +111,81 @@ std::string jsonEscaped(const std::string& text) {
         out.push_back(c);
     }
     return out;
+}
+
+std::string serializeControllerConfig(const f4::DeploymentConfig& config) {
+    QJsonObject object;
+    object.insert(QStringLiteral("tenant"), QString::fromStdString(config.tenant.toString()));
+    object.insert(QStringLiteral("name"), QString::fromStdString(config.name));
+    object.insert(QStringLiteral("template"), QString::fromStdString(config.templateName));
+    object.insert(QStringLiteral("zone"), QString::fromStdString(config.zone));
+    object.insert(QStringLiteral("revision"), QString::fromStdString(config.revision));
+    object.insert(QStringLiteral("instances"), QJsonValue(qlonglong(config.desiredInstances)));
+    object.insert(QStringLiteral("min"), QJsonValue(qlonglong(config.minInstances)));
+    object.insert(QStringLiteral("max"), QJsonValue(qlonglong(config.maxInstances)));
+    object.insert(QStringLiteral("up"), config.upThresholdPercent);
+    object.insert(QStringLiteral("down"), config.downThresholdPercent);
+    object.insert(QStringLiteral("cooldown"), QJsonValue(qlonglong(config.cooldownMs)));
+    object.insert(QStringLiteral("delay"), QJsonValue(qlonglong(config.creationDelayMs)));
+    object.insert(QStringLiteral("health"), QJsonValue(qlonglong(config.healthTimeoutMs)));
+    object.insert(QStringLiteral("batch"), QJsonValue(qlonglong(config.rolloutBatchSize)));
+    object.insert(QStringLiteral("cpu"), QJsonValue(qlonglong(config.capacityPerReplica.cpuMilli)));
+    object.insert(QStringLiteral("ram"), QJsonValue(qlonglong(config.capacityPerReplica.ramMiB)));
+    object.insert(QStringLiteral("storage"), QJsonValue(qlonglong(config.capacityPerReplica.storageMiB)));
+    return QJsonDocument(object).toJson(QJsonDocument::Compact).toStdString();
+}
+
+bool deserializeControllerConfig(const std::string& payload, f4::DeploymentConfig& config) {
+    if (payload.empty()) return true;  // legacy journal, use the derived config
+    if (payload.size() > 65536) return false;
+    QJsonParseError error;
+    const auto document = QJsonDocument::fromJson(
+        QByteArray::fromStdString(payload), &error);
+    if (error.error != QJsonParseError::NoError || !document.isObject()) return false;
+    const auto object = document.object();
+    const auto integer = [&object](const char* key, qlonglong& out) {
+        const auto value = object.value(QString::fromLatin1(key));
+        if (!value.isDouble() && !value.isString()) return false;
+        bool ok = false;
+        out = value.isString() ? value.toString().toLongLong(&ok)
+                               : qlonglong(value.toDouble());
+        if (value.isDouble() && (out < 0 || out > 100000000)) return true;
+        return value.isString() ? ok : true;
+    };
+    const auto text = [&object](const char* key, std::string& out) {
+        const auto value = object.value(QString::fromLatin1(key));
+        if (!value.isString()) return false;
+        out = value.toString().toStdString();
+        return out.size() <= 128;
+    };
+    if (!text("name", config.name) || !text("template", config.templateName) ||
+        !text("zone", config.zone) || !text("revision", config.revision)) return false;
+    std::string tenant;
+    if (!text("tenant", tenant) || TenantId::fromString(tenant) != config.tenant) return false;
+    qlonglong instances = 0, min = 0, max = 0, up = 0, down = 0, cooldown = 0,
+              delay = 0, health = 0, batch = 0, cpu = 0, ram = 0, storage = 0;
+    if (!integer("instances", instances) || !integer("min", min) || !integer("max", max) ||
+        !integer("up", up) || !integer("down", down) || !integer("cooldown", cooldown) ||
+        !integer("delay", delay) || !integer("health", health) || !integer("batch", batch) ||
+        !integer("cpu", cpu) || !integer("ram", ram) || !integer("storage", storage))
+        return false;
+    if (instances < 0 || instances > 100 || min < 0 || min > 100 || max < 1 || max > 100 ||
+        up < 1 || up > 100 || down < 0 || down > 99 || cooldown < 0 || cooldown > 86400000 ||
+        delay < 0 || delay > 60000 || health < 1 || health > 60000 || batch < 1 || batch > 100 ||
+        cpu < 0 || cpu > 1000000000 || ram < 0 || ram > 1000000000 ||
+        storage < 0 || storage > 1000000000)
+        return false;
+    config.desiredInstances = std::size_t(instances);
+    config.minInstances = std::size_t(min);
+    config.maxInstances = std::size_t(max);
+    config.upThresholdPercent = int(up);
+    config.downThresholdPercent = int(down);
+    config.cooldownMs = cooldown;
+    config.creationDelayMs = delay;
+    config.healthTimeoutMs = health;
+    config.rolloutBatchSize = std::size_t(batch);
+    config.capacityPerReplica = Capacity{cpu, ram, storage};
+    return true;
 }
 
 /// Tenant belongs in every published detail: the transcript is filtered by it
@@ -118,8 +239,13 @@ struct RealCloudEngine::Impl {
     struct Deployment {
         TenantId tenant;
         ResourceSpec spec;
+        std::unique_ptr<ManualSimClock> clock;
+        std::unique_ptr<ControllerIds> ids;
         std::unique_ptr<f4::DeploymentController> controller;
         std::map<ResourceId, ResourceId, ResourceLess> materialized;
+        bool uncertain = false;
+        bool pending = false;
+        std::string failure;
     };
     std::map<ResourceId, Deployment, ResourceLess> deployments;
 
@@ -132,6 +258,10 @@ struct RealCloudEngine::Impl {
              "CREATE TABLE IF NOT EXISTS adapter_meter_cursor (tenant BLOB NOT NULL, resource BLOB NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(tenant,resource))",
              "CREATE TABLE IF NOT EXISTS adapter_meter_remainder (tenant BLOB NOT NULL, resource BLOB NOT NULL, cpu INTEGER NOT NULL, PRIMARY KEY(tenant,resource))",
              "CREATE TABLE IF NOT EXISTS adapter_meta (id INTEGER PRIMARY KEY CHECK(id=1), last_tick INTEGER NOT NULL)",
+             "CREATE TABLE IF NOT EXISTS adapter_controller_input (tenant BLOB NOT NULL CHECK(length(tenant)=16), resource BLOB NOT NULL CHECK(length(resource)=16), ordinal INTEGER NOT NULL CHECK(ordinal>=0), at INTEGER NOT NULL CHECK(at>=0), kind TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(tenant,resource,ordinal))",
+             "CREATE TABLE IF NOT EXISTS adapter_controller_id (tenant BLOB NOT NULL CHECK(length(tenant)=16), resource BLOB NOT NULL CHECK(length(resource)=16), ordinal INTEGER NOT NULL CHECK(ordinal>=0), position INTEGER NOT NULL CHECK(position>=0), generated BLOB NOT NULL CHECK(length(generated)=16), PRIMARY KEY(tenant,resource,ordinal,position), FOREIGN KEY(tenant,resource,ordinal) REFERENCES adapter_controller_input(tenant,resource,ordinal))",
+             "CREATE TABLE IF NOT EXISTS adapter_controller_mapping (tenant BLOB NOT NULL CHECK(length(tenant)=16), deployment BLOB NOT NULL CHECK(length(deployment)=16), replica BLOB NOT NULL CHECK(length(replica)=16), resource BLOB NOT NULL CHECK(length(resource)=16), PRIMARY KEY(tenant,deployment,replica), UNIQUE(tenant,resource))",
+             "CREATE TABLE IF NOT EXISTS adapter_controller_projection (tenant BLOB NOT NULL, resource BLOB NOT NULL, pending INTEGER NOT NULL, PRIMARY KEY(tenant,resource))",
              "CREATE TABLE IF NOT EXISTS adapter_deployment_state (tenant BLOB NOT NULL, resource BLOB NOT NULL, uncertain INTEGER NOT NULL, PRIMARY KEY(tenant,resource))"}) {
             auto result = database.execute(QString::fromUtf8(sql));
             if (!result) throw StorageException("adapter schema");
@@ -144,6 +274,7 @@ struct RealCloudEngine::Impl {
         const auto persisted = store.events();
         if (!persisted) throw StorageException("restore events");
         for (const auto& event : persisted.value()) sequence = std::max(sequence, event.sequence);
+        restoreControllers();
     }
 
     /// Rebuild the in-memory physical world from durable engine state. A restart
@@ -372,7 +503,8 @@ struct RealCloudEngine::Impl {
     }
 
     Result<void> installDeployment(const TenantId& tenant, const ResourceId& id,
-                                   const ResourceSpec& spec, bool validateOnly = false) {
+                                   const ResourceSpec& spec, bool validateOnly = false,
+                                   bool restoring = false) {
         f4::DeploymentConfig config;
         config.tenant = tenant;
         config.name = spec.name;
@@ -416,11 +548,253 @@ struct RealCloudEngine::Impl {
         config.healthTimeoutMs = timeout.value();
         config.rolloutBatchSize = static_cast<std::size_t>(batch.value());
         if (validateOnly) return {};
-        Deployment item{tenant, spec,
-            std::make_unique<f4::DeploymentController>(ids, clock, nullptr, config), {}};
-        auto desired = item.controller->setDesiredState(spec.desired);
+        Deployment item;
+        item.tenant = tenant;
+        item.spec = spec;
+        item.clock = std::make_unique<ManualSimClock>(clock.now());
+        item.ids = std::make_unique<ControllerIds>(ids);
+        auto inserted = deployments.emplace(id, std::move(item));
+        auto& installed = inserted.first->second;
+        if (restoring) return replayController(id, config);
+        auto saved = checkpoint(tenant, id, true);
+        if (!saved) return saved.error();
+        installed.uncertain = true;
+        installed.controller = std::make_unique<f4::DeploymentController>(
+            *installed.ids, *installed.clock, nullptr, config);
+        saved = appendControllerInput(tenant, id, clock.now(), "construct",
+                                      serializeControllerConfig(config), installed.ids->tape());
+        if (!saved) return saved.error();
+        saved = checkpoint(tenant, id, false);
+        if (!saved) return saved.error();
+        installed.uncertain = false;
+        auto desired = controllerInput(id, "desired", std::to_string(static_cast<int>(spec.desired)));
         if (!desired) return desired.error();
-        deployments.emplace(id, std::move(item));
+        return {};
+    }
+
+    void restoreControllers() {
+        QSqlQuery rows(database.db());
+        if (!rows.prepare(QStringLiteral("SELECT tenant_id,id FROM resources WHERE kind=? LIMIT 1001")))
+            throw StorageException("controller registry");
+        rows.addBindValue(static_cast<int>(ResourceKind::Deployment));
+        if (!rows.exec()) throw StorageException("controller registry");
+        std::vector<std::pair<TenantId, ResourceId>> registry;
+        while (rows.next()) {
+            if (registry.size() >= 1000) throw StorageException("controller registry bound");
+            registry.emplace_back(f1::idFromBytes<TenantTag>(rows.value(0).toByteArray()),
+                                  f1::idFromBytes<ResourceTag>(rows.value(1).toByteArray()));
+        }
+        rows.finish();
+        for (const auto& [tenant, id] : registry) {
+            auto row = store.get(tenant, id);
+            if (!row) throw StorageException("controller resource");
+            auto restored = installDeployment(tenant, id, row.value()->spec(), false, true);
+            if (!restored) {
+                auto found = deployments.find(id);
+                if (found == deployments.end()) {
+                    Deployment failed;
+                    failed.tenant = tenant;
+                    failed.spec = row.value()->spec();
+                    failed.uncertain = true;
+                    deployments.emplace(id, std::move(failed));
+                } else {
+                    found->second.uncertain = true;
+                    found->second.failure = restored.error().detail;
+                }
+            }
+        }
+    }
+
+    Result<void> replayController(const ResourceId& id, const f4::DeploymentConfig& config) {
+        auto& item = deployments.at(id);
+        QSqlQuery state(database.db());
+        auto prepared = database.prepare(state, QStringLiteral(
+            "SELECT uncertain FROM adapter_deployment_state WHERE tenant=? AND resource=?"));
+        if (!prepared) return prepared.error();
+        state.addBindValue(f1::idVariant(item.tenant));
+        state.addBindValue(f1::idVariant(id));
+        if (!state.exec()) return Error{ErrorCode::StorageFailure, "controller state"};
+        if (!state.next() || state.value(0).toInt() != 0)
+            return Error{ErrorCode::PreconditionFailed, "legacy or uncertain controller requires migration"};
+        state.finish();
+        QSqlQuery inputs(database.db());
+        prepared = database.prepare(inputs, QStringLiteral(
+            "SELECT ordinal,at,kind,payload FROM adapter_controller_input WHERE tenant=? AND resource=? ORDER BY ordinal LIMIT 1000001"));
+        if (!prepared) return prepared.error();
+        inputs.addBindValue(f1::idVariant(item.tenant));
+        inputs.addBindValue(f1::idVariant(id));
+        if (!inputs.exec()) return Error{ErrorCode::StorageFailure, "controller journal"};
+        qlonglong expected = 0;
+        Tick previous = 0;
+        while (inputs.next()) {
+            const auto ordinal = inputs.value(0).toLongLong();
+            const Tick at = inputs.value(1).toLongLong();
+            const auto kind = inputs.value(2).toString().toStdString();
+            const auto payload = inputs.value(3).toString().toStdString();
+            if (ordinal != expected || expected >= 1000000 || at < previous ||
+                payload.size() > 65536)
+                return Error{ErrorCode::StorageFailure, "controller journal invariant"};
+            QSqlQuery tape(database.db());
+            prepared = database.prepare(tape, QStringLiteral(
+                "SELECT position,generated FROM adapter_controller_id WHERE tenant=? AND resource=? AND ordinal=? ORDER BY position"));
+            if (!prepared) return prepared.error();
+            tape.addBindValue(f1::idVariant(item.tenant));
+            tape.addBindValue(f1::idVariant(id));
+            tape.addBindValue(ordinal);
+            if (!tape.exec()) return Error{ErrorCode::StorageFailure, "controller tape"};
+            std::vector<StrongId<OpaqueTag>> generated;
+            while (tape.next()) {
+                const auto bytes = tape.value(1).toByteArray();
+                if (generated.size() >= 200 || tape.value(0).toULongLong() != generated.size() ||
+                    bytes.size() != 16)
+                    return Error{ErrorCode::StorageFailure, "controller tape invariant"};
+                generated.push_back(f1::idFromBytes<OpaqueTag>(bytes));
+            }
+            item.clock->set(at);
+            item.ids->replay(std::move(generated));
+            try {
+                if (ordinal == 0) {
+                    if (kind != "construct")
+                        return Error{ErrorCode::StorageFailure, "controller journal constructor"};
+                    f4::DeploymentConfig restoredConfig = config;
+                    if (!deserializeControllerConfig(payload, restoredConfig))
+                        return Error{ErrorCode::StorageFailure, "controller journal config"};
+                    item.controller = std::make_unique<f4::DeploymentController>(
+                        *item.ids, *item.clock, nullptr, restoredConfig);
+                } else {
+                    auto applied = dispatch(item, kind, payload);
+                    if (!applied) return applied.error();
+                }
+            } catch (const StorageException&) {
+                return Error{ErrorCode::StorageFailure, "controller replay tape"};
+            }
+            if (!item.ids->consumed())
+                return Error{ErrorCode::StorageFailure,
+                             "controller surplus identifiers at ordinal " +
+                                 std::to_string(ordinal) + " (" + kind + ") used " +
+                                 std::to_string(item.ids->consumedCount()) + " of " +
+                                 std::to_string(item.ids->tape().size())};
+            previous = at;
+            ++expected;
+        }
+        if (!expected) return Error{ErrorCode::PreconditionFailed, "legacy controller has no replay journal"};
+        clock.set(std::max(clock.now(), previous));
+        QSqlQuery mappings(database.db());
+        prepared = database.prepare(mappings, QStringLiteral(
+            "SELECT replica,resource FROM adapter_controller_mapping WHERE tenant=? AND deployment=?"));
+        if (!prepared) return prepared.error();
+        mappings.addBindValue(f1::idVariant(item.tenant));
+        mappings.addBindValue(f1::idVariant(id));
+        if (!mappings.exec()) return Error{ErrorCode::StorageFailure, "controller mappings"};
+        while (mappings.next()) {
+            if (item.materialized.size() >= 1000)
+                return Error{ErrorCode::Unavailable, "controller mapping bound"};
+            const auto replica = f1::idFromBytes<ResourceTag>(mappings.value(0).toByteArray());
+            const auto resource = f1::idFromBytes<ResourceTag>(mappings.value(1).toByteArray());
+            auto row = store.get(item.tenant, resource);
+            if (!row || row.value()->kind() != ResourceKind::VirtualMachine ||
+                row.value()->tags().find("nimbus/deployment") == row.value()->tags().end() ||
+                row.value()->tags().at("nimbus/deployment") != id.toString())
+                return Error{ErrorCode::StorageFailure, "controller mapping tenant or parent"};
+            item.materialized.emplace(replica, resource);
+        }
+        QSqlQuery pending(database.db());
+        prepared = database.prepare(pending, QStringLiteral(
+            "SELECT pending FROM adapter_controller_projection WHERE tenant=? AND resource=?"));
+        if (!prepared) return prepared.error();
+        pending.addBindValue(f1::idVariant(item.tenant));
+        pending.addBindValue(f1::idVariant(id));
+        if (!pending.exec() || !pending.next())
+            return Error{ErrorCode::StorageFailure, "controller projection missing"};
+        item.pending = pending.value(0).toInt() != 0;
+        return {};
+    }
+
+    Result<void> projectionState(const ResourceId& id, bool pending) {
+        auto& item = deployments.at(id);
+        QSqlQuery query(database.db());
+        auto prepared = database.prepare(query, QStringLiteral(
+            "INSERT OR REPLACE INTO adapter_controller_projection(tenant,resource,pending) VALUES(?,?,?)"));
+        if (!prepared) return prepared.error();
+        query.addBindValue(f1::idVariant(item.tenant));
+        query.addBindValue(f1::idVariant(id));
+        query.addBindValue(pending ? 1 : 0);
+        if (!query.exec())
+            return f1::EngineDatabase::storageError(query.lastError(), "controller projection");
+        item.pending = pending;
+        return {};
+    }
+
+    Result<void> dispatch(Deployment& item, const std::string& kind,
+                          const std::string& payload) {
+        if (kind == "revision") return item.controller->requestRevision(payload);
+        if (kind == "tick") {
+            if (!payload.empty()) return Error{ErrorCode::StorageFailure, "tick payload"};
+            item.controller->reconcile();
+            return {};
+        }
+        if (kind == "healthy" || kind == "unhealthy") {
+            const auto replica = ResourceId::fromString(payload);
+            if (!replica.isValid()) return Error{ErrorCode::StorageFailure, "health identifier"};
+            if (kind == "healthy") item.controller->markReplicaHealthy(replica);
+            else item.controller->markReplicaUnhealthy(replica);
+            return {};
+        }
+        int value = 0;
+        const auto parsed = std::from_chars(payload.data(), payload.data() + payload.size(), value);
+        if (parsed.ec != std::errc{} || parsed.ptr != payload.data() + payload.size())
+            return Error{ErrorCode::StorageFailure, "controller numeric input"};
+        if (kind == "load" && value >= 0 && value <= 100) {
+            item.controller->observeLoad(value);
+            return {};
+        }
+        if (kind == "desired" &&
+            (value == static_cast<int>(DesiredState::Running) ||
+             value == static_cast<int>(DesiredState::Present) ||
+             value == static_cast<int>(DesiredState::Stopped) ||
+             value == static_cast<int>(DesiredState::Absent)))
+            return item.controller->setDesiredState(static_cast<DesiredState>(value));
+        return Error{ErrorCode::StorageFailure, "unknown controller input"};
+    }
+
+    Result<void> controllerInput(const ResourceId& id, const std::string& kind,
+                                 const std::string& payload) {
+        auto& item = deployments.at(id);
+        if (item.uncertain)
+            return Error{ErrorCode::PreconditionFailed, "controller journal uncertain"};
+        if (clock.now() < item.clock->now())
+            return Error{ErrorCode::PreconditionFailed, "controller clock rewind"};
+        QSqlQuery bounds(database.db());
+        auto prepared = database.prepare(bounds, QStringLiteral(
+            "SELECT COUNT(*),COALESCE(SUM(CASE WHEN tenant=? AND resource=? THEN 1 ELSE 0 END),0) FROM adapter_controller_input"));
+        if (!prepared) return prepared.error();
+        bounds.addBindValue(f1::idVariant(item.tenant));
+        bounds.addBindValue(f1::idVariant(id));
+        if (!bounds.exec() || !bounds.next())
+            return Error{ErrorCode::StorageFailure, "controller journal bounds"};
+        if (bounds.value(0).toLongLong() >= 2000000 || bounds.value(1).toLongLong() >= 1000000)
+            return Error{ErrorCode::Unavailable, "controller journal bound"};
+        bounds.finish();
+        auto saved = checkpoint(item.tenant, id, true);
+        if (!saved) return saved.error();
+        item.uncertain = true;
+        item.clock->set(clock.now());
+        item.ids->record();
+        auto applied = dispatch(item, kind, payload);
+        // Refused F4 commands are side-effect free. Keep the clean prefix.
+        if (!applied) {
+            saved = checkpoint(item.tenant, id, false);
+            if (!saved) return saved.error();
+            item.uncertain = false;
+            return applied.error();
+        }
+        // Persist the input, tape, projection marker and clean-prefix marker
+        // atomically, before any resource side effect.
+        saved = appendControllerInput(item.tenant, id, clock.now(), kind, payload,
+                                      item.ids->tape());
+        if (!saved) return saved.error();
+        item.uncertain = false;
+        item.pending = true;
         return {};
     }
 
@@ -434,6 +808,71 @@ struct RealCloudEngine::Impl {
         query.addBindValue(uncertain ? 1 : 0);
         if (!query.exec()) return f1::EngineDatabase::storageError(query.lastError(), "controller checkpoint");
         return {};
+    }
+
+    // Called only after uncertain=1 has been committed independently. This
+    // transaction contains the pure F4 input and its generated IDs, not F1
+    // materialization (ResourceStore owns its own transactions).
+    Result<void> appendControllerInput(
+        const TenantId& tenant, const ResourceId& deployment, Tick at,
+        const std::string& kind, const std::string& payload,
+        const std::vector<StrongId<OpaqueTag>>& generated) {
+        if (!tenant.isValid() || !deployment.isValid() || at < 0 ||
+            kind.empty() || kind.size() > 32 || payload.size() > 65536 ||
+            generated.size() > 200)
+            return Error{ErrorCode::InvalidArgument, "controller journal bounds"};
+        f1::Transaction transaction(database);
+        QSqlQuery sequenceQuery(database.db());
+        auto prepared = database.prepare(sequenceQuery, QStringLiteral(
+            "SELECT COALESCE(MAX(ordinal)+1,0) FROM adapter_controller_input WHERE tenant=? AND resource=?"));
+        if (!prepared) return prepared.error();
+        sequenceQuery.addBindValue(f1::idVariant(tenant));
+        sequenceQuery.addBindValue(f1::idVariant(deployment));
+        if (!sequenceQuery.exec() || !sequenceQuery.next())
+            return Error{ErrorCode::StorageFailure, "controller journal sequence"};
+        const auto ordinal = sequenceQuery.value(0).toLongLong();
+        if (ordinal < 0 || ordinal >= 1000000)
+            return Error{ErrorCode::Unavailable, "controller journal bound"};
+        sequenceQuery.finish();
+        QSqlQuery input(database.db());
+        prepared = database.prepare(input, QStringLiteral(
+            "INSERT INTO adapter_controller_input(tenant,resource,ordinal,at,kind,payload) VALUES(?,?,?,?,?,?)"));
+        if (!prepared) return prepared.error();
+        input.addBindValue(f1::idVariant(tenant));
+        input.addBindValue(f1::idVariant(deployment));
+        input.addBindValue(ordinal);
+        input.addBindValue(QVariant::fromValue<qlonglong>(at));
+        input.addBindValue(QString::fromStdString(kind));
+        input.addBindValue(QString::fromStdString(payload));
+        if (!input.exec())
+            return f1::EngineDatabase::storageError(input.lastError(), "controller journal input");
+        for (std::size_t index = 0; index < generated.size(); ++index) {
+            if (!generated[index].isValid())
+                return Error{ErrorCode::StorageFailure, "controller generated identifier"};
+            QSqlQuery identifier(database.db());
+            prepared = database.prepare(identifier, QStringLiteral(
+                "INSERT INTO adapter_controller_id(tenant,resource,ordinal,position,generated) VALUES(?,?,?,?,?)"));
+            if (!prepared) return prepared.error();
+            identifier.addBindValue(f1::idVariant(tenant));
+            identifier.addBindValue(f1::idVariant(deployment));
+            identifier.addBindValue(ordinal);
+            identifier.addBindValue(QVariant::fromValue<qlonglong>(
+                static_cast<qlonglong>(index)));
+            identifier.addBindValue(f1::idVariant(generated[index]));
+            if (!identifier.exec())
+                return f1::EngineDatabase::storageError(identifier.lastError(), "controller journal identifier");
+        }
+        auto saved = checkpoint(tenant, deployment, false);
+        if (!saved) return saved.error();
+        QSqlQuery projection(database.db());
+        prepared = database.prepare(projection, QStringLiteral(
+            "INSERT OR REPLACE INTO adapter_controller_projection(tenant,resource,pending) VALUES(?,?,1)"));
+        if (!prepared) return prepared.error();
+        projection.addBindValue(f1::idVariant(tenant));
+        projection.addBindValue(f1::idVariant(deployment));
+        if (!projection.exec())
+            return f1::EngineDatabase::storageError(projection.lastError(), "controller projection journal");
+        return transaction.commit();
     }
 
     [[nodiscard]] PlacementRequest requestFor(const TenantId& tenant, const ResourceId& id,
@@ -496,6 +935,12 @@ Result<ResourceSnapshot> RealCloudEngine::getResource(const AuthContext& context
 Result<ResourceId> RealCloudEngine::createResource(const AuthContext& context,
                                                    const ResourceSpec& spec,
                                                    const std::string& idempotencyKey) {
+    return createResourceImpl(context, spec, idempotencyKey, nullptr, nullptr);
+}
+
+Result<ResourceId> RealCloudEngine::createResourceImpl(
+    const AuthContext& context, const ResourceSpec& spec, const std::string& idempotencyKey,
+    const ResourceId* deployment, const ResourceId* replica) {
     if (!authenticated(context)) return Error{ErrorCode::Unauthenticated, ""};
     if (!context.tenant.isValid() || spec.name.empty() || spec.requested.isNegative() ||
         idempotencyKey.empty() || idempotencyKey.size() > 256) {
@@ -503,7 +948,13 @@ Result<ResourceId> RealCloudEngine::createResource(const AuthContext& context,
     }
     auto retry = d_->retry(context.tenant, spec, idempotencyKey);
     if (!retry) return retry.error();
-    if (retry.value()) return *retry.value();
+    if (retry.value() && !deployment) return *retry.value();
+    if (retry.value() && deployment) {
+        auto existing = d_->store.get(context.tenant, *retry.value());
+        if (!existing || existing.value()->kind() != ResourceKind::VirtualMachine ||
+            f1::ResourceStore::fingerprint(existing.value()->spec()) != f1::ResourceStore::fingerprint(spec))
+            return Error{ErrorCode::StorageFailure, "controller resource invariant"};
+    }
     auto metered = d_->meterTenant(context.tenant);
     if (!metered) return metered.error();
     // F10 quota gate, using cumulative tenant consumption, before any effect.
@@ -515,7 +966,7 @@ Result<ResourceId> RealCloudEngine::createResource(const AuthContext& context,
         used.storageMiB > std::numeric_limits<std::int64_t>::max() - spec.requested.storageMiB) {
         return Error{ErrorCode::QuotaExceeded, "débordement de quota"};
     }
-    auto quota = d_->projectedQuota(context.tenant, spec);
+    auto quota = d_->projectedQuota(context.tenant, spec, !retry.value().has_value());
     if (!quota) return quota.error();
     if (quota.value().kind == QuotaDecisionKind::HardLimit) {
         d_->publish(context.tenant, "quota.refused", spec.name,
@@ -551,14 +1002,29 @@ Result<ResourceId> RealCloudEngine::createResource(const AuthContext& context,
         auto validated = d_->installDeployment(context.tenant, ResourceId{}, spec, true);
         if (!validated) return validated.error();
     }
-    auto created = d_->store.create(context.tenant, spec, idempotencyKey);
+    auto created = retry.value() ? Result<ResourceId>(*retry.value()) :
+                                  d_->store.create(context.tenant, spec, idempotencyKey);
     if (!created) return created.error();
     const ResourceId id = created.value();
+    if (deployment && replica) {
+        QSqlQuery mapping(d_->database.db());
+        auto prepared = d_->database.prepare(mapping, QStringLiteral(
+            "INSERT INTO adapter_controller_mapping(tenant,deployment,replica,resource) VALUES(?,?,?,?) ON CONFLICT(tenant,deployment,replica) DO NOTHING"));
+        if (!prepared) return prepared.error();
+        mapping.addBindValue(f1::idVariant(context.tenant));
+        mapping.addBindValue(f1::idVariant(*deployment));
+        mapping.addBindValue(f1::idVariant(*replica));
+        mapping.addBindValue(f1::idVariant(id));
+        if (!mapping.exec())
+            return f1::EngineDatabase::storageError(mapping.lastError(), "controller materialization");
+        auto& materialized = d_->deployments.at(*deployment).materialized;
+        const auto inserted = materialized.emplace(*replica, id);
+        if (!inserted.second && inserted.first->second != id)
+            return Error{ErrorCode::StorageFailure, "controller mapping conflict"};
+    }
     if (spec.kind == ResourceKind::Deployment) {
         auto installed = d_->installDeployment(context.tenant, id, spec);
         if (!installed) return installed.error();
-        auto saved = d_->checkpoint(context.tenant, id, true);
-        if (!saved) return saved.error();
         return id;
     }
     if (spec.kind == ResourceKind::Network) {
@@ -639,9 +1105,11 @@ Result<void> RealCloudEngine::setDesiredState(const AuthContext& context, const 
     if (spec.kind == ResourceKind::Deployment) {
         auto view = deploymentSnapshot(context, id);
         if (!view) return view.error();
-        auto checkpoint = d_->checkpoint(context.tenant, id, true);
-        if (!checkpoint) return checkpoint.error();
-        auto changed = d_->deployments.at(id).controller->setDesiredState(desired);
+        if (d_->deployments.at(id).pending) {
+            auto projected = projectDeployment(context, id);
+            if (!projected) return projected.error();
+        }
+        auto changed = d_->controllerInput(id, "desired", std::to_string(static_cast<int>(desired)));
         if (!changed) return changed.error();
         auto saved = d_->store.setDesired(context.tenant, id, desired);
         if (!saved) return saved.error();
@@ -988,8 +1456,10 @@ Result<f4::DeploymentSnapshot> RealCloudEngine::deploymentSnapshot(
     auto row = d_->store.get(ctx.tenant, id);
     if (!row) return row.error();
     const auto it = d_->deployments.find(id);
-    if (it == d_->deployments.end())
-        return Error{ErrorCode::PreconditionFailed, "controller restart requires explicit reconciliation"};
+    if (it == d_->deployments.end() || it->second.uncertain || !it->second.controller)
+        return Error{ErrorCode::PreconditionFailed,
+            it == d_->deployments.end() ? "controller missing" :
+            "controller journal unavailable: " + it->second.failure};
     auto result = it->second.controller->snapshot();
     result.id = id;
     return result;
@@ -999,19 +1469,16 @@ Result<void> RealCloudEngine::requestRevision(const AuthContext& ctx, const Reso
                                               const std::string& revision) {
     auto view = deploymentSnapshot(ctx, id);
     if (!view) return view.error();
-    auto saved = d_->checkpoint(ctx.tenant, id, true);
-    if (!saved) return saved.error();
-    return d_->deployments.at(id).controller->requestRevision(revision);
+    if (revision.empty() || revision.size() > 4096)
+        return Error{ErrorCode::InvalidArgument, "revision bounds"};
+    return d_->controllerInput(id, "revision", revision);
 }
 
 Result<void> RealCloudEngine::observeLoad(const AuthContext& ctx, const ResourceId& id, int percent) {
     if (percent < 0 || percent > 100) return Error{ErrorCode::InvalidArgument, "load bounds"};
     auto view = deploymentSnapshot(ctx, id);
     if (!view) return view.error();
-    auto saved = d_->checkpoint(ctx.tenant, id, true);
-    if (!saved) return saved.error();
-    d_->deployments.at(id).controller->observeLoad(percent);
-    return {};
+    return d_->controllerInput(id, "load", std::to_string(percent));
 }
 
 Result<void> RealCloudEngine::setReplicaHealth(const AuthContext& ctx, const ResourceId& id,
@@ -1022,10 +1489,7 @@ Result<void> RealCloudEngine::setReplicaHealth(const AuthContext& ctx, const Res
     if (std::none_of(replicas.begin(), replicas.end(),
                      [&replica](const f4::Replica& r) { return r.id == replica; }))
         return Error{ErrorCode::NotFound, ""};
-    auto& controller = *d_->deployments.at(id).controller;
-    if (healthy) controller.markReplicaHealthy(replica);
-    else controller.markReplicaUnhealthy(replica);
-    return {};
+    return d_->controllerInput(id, healthy ? "healthy" : "unhealthy", replica.toString());
 }
 
 Result<void> RealCloudEngine::tick(const AuthContext& ctx) {
@@ -1043,17 +1507,34 @@ Result<void> RealCloudEngine::tick(const AuthContext& ctx) {
             return Error{ErrorCode::PreconditionFailed, "controller restart requires explicit reconciliation"};
     for (auto& [id, deployment] : d_->deployments) {
         if (deployment.tenant != ctx.tenant) continue;
-        auto& controller = *deployment.controller;
+        if (deployment.uncertain || !deployment.controller) continue;
+        if (deployment.pending) {
+            auto projected = projectDeployment(ctx, id);
+            if (!projected) return projected.error();
+        }
         for (const auto& [replica, resource] : deployment.materialized) {
             auto row = d_->store.get(ctx.tenant, resource);
             if (!row) return row.error();
             if (row.value()->status().observed == ObservedState::Degraded ||
                 row.value()->status().observed == ObservedState::Failed)
-                controller.markReplicaUnhealthy(replica);
+            {
+                auto health = d_->controllerInput(id, "unhealthy", replica.toString());
+                if (!health) return health.error();
+            }
         }
-        auto checkpoint = d_->checkpoint(ctx.tenant, id, true);
-        if (!checkpoint) return checkpoint.error();
-        controller.reconcile();
+        auto reconciled = d_->controllerInput(id, "tick", "");
+        if (!reconciled) return reconciled.error();
+        auto projected = projectDeployment(ctx, id);
+        if (!projected) return projected.error();
+    }
+    return reconcile(ctx);
+}
+
+Result<void> RealCloudEngine::projectDeployment(const AuthContext& ctx, const ResourceId& id) {
+        auto& deployment = d_->deployments.at(id);
+        if (deployment.tenant != ctx.tenant || deployment.uncertain || !deployment.controller)
+            return Error{ErrorCode::PreconditionFailed, "controller projection unavailable"};
+        auto& controller = *deployment.controller;
         std::set<ResourceId, ResourceLess> retained;
         for (const auto& replica : controller.replicas()) retained.insert(replica.id);
         // Retire only replicas actually removed by F4, before admitting their
@@ -1062,21 +1543,30 @@ Result<void> RealCloudEngine::tick(const AuthContext& ctx) {
             if (retained.count(it->first)) { ++it; continue; }
             auto removed = setDesiredState(ctx, it->second, DesiredState::Absent);
             if (!removed) return removed.error();
+            QSqlQuery erase(d_->database.db());
+            auto prepared = d_->database.prepare(erase, QStringLiteral(
+                "DELETE FROM adapter_controller_mapping WHERE tenant=? AND deployment=? AND replica=?"));
+            if (!prepared) return prepared.error();
+            erase.addBindValue(f1::idVariant(ctx.tenant));
+            erase.addBindValue(f1::idVariant(id));
+            erase.addBindValue(f1::idVariant(it->first));
+            if (!erase.exec())
+                return f1::EngineDatabase::storageError(erase.lastError(), "retire controller mapping");
             it = deployment.materialized.erase(it);
         }
         for (const auto& replica : controller.replicas()) {
             retained.insert(replica.id);
             auto found = deployment.materialized.find(replica.id);
-            if (found == deployment.materialized.end()) {
+            if (found == deployment.materialized.end() || !d_->fleet.hostOf(found->second)) {
                 ResourceSpec spec = deployment.spec;
                 spec.kind = ResourceKind::VirtualMachine;
                 spec.name += "-" + replica.id.toString();
                 spec.image = replica.revision;
                 spec.tags.clear();
                 spec.tags["nimbus/deployment"] = id.toString();
-                auto created = createResource(ctx, spec, "controller-" + replica.id.toString());
+                auto created = createResourceImpl(ctx, spec, "controller-" + replica.id.toString(),
+                                                   &id, &replica.id);
                 if (!created) {
-                    controller.markReplicaUnhealthy(replica.id);
                     return created.error();
                 }
                 found = deployment.materialized.emplace(replica.id, created.value()).first;
@@ -1104,15 +1594,43 @@ Result<void> RealCloudEngine::tick(const AuthContext& ctx) {
         auto status = d_->store.updateStatus(ctx.tenant, id,
             ResourceStatus{view.observed, d_->clock.now(), f4::toString(view.phase), std::nullopt, {}});
         if (!status) return status.error();
-        checkpoint = d_->checkpoint(ctx.tenant, id, view.phase != f4::DeploymentPhase::Converged);
-        if (!checkpoint) return checkpoint.error();
-    }
-    return reconcile(ctx);
+        return d_->projectionState(id, false);
 }
 
 Result<void> RealCloudEngine::settleUsage(const AuthContext& ctx) {
     if (!authenticated(ctx)) return Error{ErrorCode::Unauthenticated, ""};
     return d_->meterTenant(ctx.tenant);
+}
+
+Result<QuotaUsage> RealCloudEngine::quotaUsage(const AuthContext& ctx) {
+    if (!authenticated(ctx)) return Error{ErrorCode::Unauthenticated, ""};
+    auto settled = d_->meterTenant(ctx.tenant);
+    if (!settled) return settled.error();
+    auto capacity = d_->usedCapacity(ctx.tenant);
+    if (!capacity) return capacity.error();
+    QuotaUsage usage;
+    usage.cpuMilli = capacity.value().cpuMilli;
+    usage.ramMiB = capacity.value().ramMiB;
+    usage.storageMiB = capacity.value().storageMiB;
+    ResourceFilter filter;
+    filter.limit = 1000;
+    auto rows = d_->store.list(ctx.tenant, filter);
+    if (!rows) return rows.error();
+    if (rows.value().size() >= 1000) return Error{ErrorCode::Unavailable, "tenant scan bound"};
+    for (const auto& row : rows.value()) {
+        if (row->spec().desired == DesiredState::Absent) continue;
+        if (row->kind() == ResourceKind::VirtualMachine || row->kind() == ResourceKind::Container)
+            ++usage.vms;
+        if (row->kind() == ResourceKind::Network) ++usage.networks;
+    }
+    if (d_->billing) {
+        constexpr Tick year = 366LL * 24 * 3600 * 1000;
+        auto invoice = d_->billing->invoice(ctx.tenant, std::max<Tick>(0, d_->clock.now() - year),
+                                            d_->clock.now());
+        if (!invoice) return invoice.error();
+        usage.spent = invoice.value().total;
+    }
+    return usage;
 }
 
 // ---------------------------------------------------------------------------

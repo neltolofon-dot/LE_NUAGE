@@ -465,3 +465,96 @@ F12 complet, direction artistique, Windows et TSan non réalisés dans ce lot.
 Ne pas fusionner vers `main` sans coordination. La prochaine décision
 fonctionnelle concerne la reprise des contrôleurs, pas la création d'un moteur
 factice ou l'effacement des états incertains.
+
+## Reprise F12 et contrôleurs du 10/12 (en cours)
+
+Section ouverte à partir de `ebe10d76215002bf52d1978ab277b7135f84ba62`.
+Objectif : parcours F12 fonctionnels sans refonte visuelle, reprise des
+contrôleurs, séparation des vues de la logique et préparation de futurs styles.
+Aucune fusion vers `main`.
+
+### Changements
+
+- `RealCloudEngine.cpp/.hpp` : journal de reprise F4 horodaté avec bande
+  d'identifiants exacte et configuration sérialisée dans l'entrée `construct`.
+  Le défaut de délai de création provoquait un lifecycle divergent au rejeu.
+  Rejeu F4 pur sur horloge/générateurs privés, mappings durables, projection
+  idempotente et quarantaine ciblée ; `quotaUsage` fournit la consommation
+  réelle cumulée au backend.
+- `Server.cpp/.hpp` et IAM : dashboard, usage, quotas, identités, politiques
+  avec associations, simulateur, secrets, facture et simulation. Métriques
+  plateforme réservées à l'opérateur local avec `platform:read`.
+- `Metering.*` : `getQuota`, `usageEvents` et refus explicite des erreurs SQL
+  ou des périodes coupant un intervalle mesuré.
+- `nimbus-console/**` : service asynchrone `ApiSession`, logique séparée des
+  vues, suppression de QtSql, éditeur JSON coloré, tableau de bord, topologie,
+  ressources filtrables et tests Qt pilotés par widgets.
+- Nouveaux tests `api.console_api`, `api.controller_restart`, `console.workflows`.
+
+### Preuves intermédiaires
+
+Build Debug `-Werror` ciblé moteur/API/console : sortie 0, aucun avertissement.
+`api.real_engine` **4/4** et `api.controller_restart` **4/4** après correction
+du journal : `/tmp/opencode/f12-replay-fix2-real.log` et
+`f12-replay-fix2-restart.log`. Validation GUI et captures en cours ; ne pas
+présenter les parcours comme terminés avant les logs finaux.
+
+### Limites
+
+Pas d'atomicité distribuée moteur/IAM/audit/coffre/facturation. L'état
+incertain `api_commands.state0` n'est jamais réexécuté automatiquement. Le
+rejeu F4 ne rejoue ni le monde ni la facturation. Le style visuel reste
+volontairement inchangé, sans branding définitif.
+
+
+### Validation finale du lot F12
+
+Builds Debug et ASan depuis dossiers dédiés, `-Werror` : codes 0, aucun
+`warning:`/`error:` dans les journaux de configuration/compilation.
+
+```sh
+cmake -S . -B build-f12-debug -DCMAKE_BUILD_TYPE=Debug -DNIMBUS_WERROR=ON
+cmake --build build-f12-debug -j4
+QT_QPA_PLATFORM=offscreen ctest --test-dir build-f12-debug --output-on-failure
+cmake --preset asan -B build-f12-asan -DNIMBUS_WERROR=ON
+cmake --build build-f12-asan -j4
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 QT_QPA_PLATFORM=offscreen ctest --test-dir build-f12-asan --output-on-failure
+```
+
+Debug : **35/35** (48,26 s), sortie 0. Derniers slots : `api.real_engine`,
+`api.real_tcp`, `api.console_api`, `api.controller_restart`,
+`console.preview`, `console.workflows`, `chacal.scenarios`, `integration.smoke`.
+ASan : **35/35** (86,82 s), sortie 0. Les parcours Qt
+pilotent de vrais widgets sur un serveur TCP réel : connexion signée,
+tableau de bord, ressources/audit/filtres, éditeur de politiques et actions
+IAM. Neuf captures fonctionnelles ont été produites dans
+`/tmp/opencode/f12-captures` aux trois dimensions demandées.
+
+### Périmètre F12 réellement couvert et limites
+
+Couvert : QMainWindow à onglets, Model/View avec proxy, QPainter, souris et
+clavier, QTimer de rafraîchissement et de validation, QSettings sans secret,
+dialogues standard et confirmation des changements d'état, service asynchrone
+`ApiSession` hors fil GUI, zéro SQL dans la console, données toutes issues
+d'`IApiClient`. Screens séparés : service de session/API, modèles, widgets et
+vues, ce qui permet une future refonte sans réécrire la logique métier.
+
+Non terminé / honnêtement limité : certaines opérations avancées restent
+présentées par une grille d'actions paramétrables (JSON) plutôt que par des
+dialogues dédiés pour chaque sous-ressource IAM, et l'édition/suppression
+d'utilisateurs, groupes, rôles ou politiques n'est pas exposée au-delà de la
+création/association et de l'installation. Le tableau de bord affiche des
+mesures réelles, avec remplissage/fragmentation réservés à l'opérateur local ;
+une valeur nulle observée peut traduire l'absence de placement mesuré, pas un
+chiffre décoratif. Aucune nouvelle direction artistique n'a été choisie.
+
+La reprise des contrôleurs est désormais effective pour les journaux créés par
+cette version, y compris pendant mise à l'échelle, vague de rollout et
+rollback, sans duplication de ressources ni nouvelle mesure au seul rejeu.
+Les anciens déploiements sans journal restent refusés de manière ciblée. Le
+rejeu ne couvre ni le monde entier ni la facturation, et `api_commands.state0`
+reste en quarantaine. Pas d'atomicité distribuée ; Windows et TSan non
+exécutés ; les sept scènes intégrales du PDF ne sont pas déclarées terminées.
+
+Publication du lot à inscrire après validation finale et push sur
+`feat/security-console`. Aucune fusion vers `main`.

@@ -29,6 +29,7 @@ bool fields(const QJsonObject& object, const QStringList& allowed) {
 }
 
 const std::vector<std::string> kKnownActions = {
+    "nimbus:iam:identity:read", "nimbus:iam:identity:write", "nimbus:billing:manage", "nimbus:platform:read",
     "nimbus:iam:policy:read",    "nimbus:iam:policy:write", "nimbus:iam:role:assume",
     "nimbus:iam:session:revoke", "nimbus:iam:user:create",  "nimbus:iam:user:read",
     "nimbus:resource:read",      "nimbus:resource:create",  "nimbus:resource:delete",
@@ -41,6 +42,7 @@ const std::vector<std::string> kKnownActions = {
 // Un joker d'action est accepté uniquement sur un namespace connu et jamais sur
 // le namespace complet : '*' ou 'nimbus:*' sont refusés (jokers déraisonnables).
 const std::vector<std::string> kKnownNamespaces = {
+    "nimbus:iam:identity", "nimbus:platform",
     "nimbus:iam",        "nimbus:iam:policy", "nimbus:iam:role",    "nimbus:iam:session",
     "nimbus:iam:user",   "nimbus:resource",   "nimbus:vm",          "nimbus:network",
     "nimbus:billing",    "nimbus:audit",      "nimbus:secret", "nimbus:simulation",

@@ -9,10 +9,13 @@
 #include <QVariant>
 #include <QCryptographicHash>
 #include <QElapsedTimer>
+#include <QJsonDocument>
 #include <limits>
 #include <algorithm>
 #include <functional>
 #include <set>
+#include <cmath>
+#include <deque>
 
 namespace nimbus::api {
 using namespace contracts;
@@ -160,6 +163,7 @@ struct Server::Impl {
     QElapsedTimer acceptClock;
     Bucket originConnections{64,0};
     std::map<QByteArray,Bucket> tenants;
+    std::map<QByteArray,std::deque<qint64>> callTimes;
     Tick watermark=0;
     QByteArray callId;
     std::string policy;
@@ -315,7 +319,10 @@ struct Server::Impl {
                 path=="/audit"?"/audit":path=="/audit.csv"?"/audit.csv":path=="/audit/anomalies"?"/audit/anomalies":
                 path=="/sessions/revoke"||path.startsWith("/sessions/")?"/sessions/revoke":
                  path=="/snapshot"?"/snapshot":path=="/privileges"?"/privileges":
-                 path=="/privileges/simulate"?"/privileges/simulate":
+                  path=="/privileges/simulate"?"/privileges/simulate":
+                  path=="/permissions/simulate"?"/permissions/simulate":
+                  path=="/identity"||path.startsWith("/identity/")?"/identity":
+                  path=="/usage"?"/usage":path=="/quotas"?"/quotas":path=="/dashboard"?"/dashboard":
                  path=="/policies"?"/policies":path=="/policies/validate"?"/policies/validate":
                  path=="/billing/invoice"?"/billing/invoice":path=="/billing/recompute"?"/billing/recompute":
                  path=="/billing/invoice.pdf"?"/billing/invoice.pdf":
@@ -364,6 +371,76 @@ struct Server::Impl {
         if(!context || context.value().actor!=credential->second.actor)
             return finish(ErrorCode::Unauthenticated,method,route,&account);
         const auto& ctx=context.value();
+        auto& times=callTimes[trustedTenant];
+        const auto elapsed=acceptClock.elapsed();
+        while(!times.empty() && times.front()<=elapsed-1000) times.pop_front();
+        if(times.size()<10000) times.push_back(elapsed);
+        if(path=="/dashboard" && method=="GET") return dashboard(p,ctx,method,route);
+        if(path=="/identity" || path.startsWith("/identity/"))
+            return identity(e,p,ctx,method,path,route);
+        if(path=="/usage" || path=="/quotas")
+            return billingConsole(e,p,ctx,method,path,route);
+        if(method=="GET" && path=="/policies") {
+            if(!keys(p,{"sessionToken"})) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            const auto rows=iam.store().policies();
+            if(!rows) return finish(rows.code(),method,route,&ctx);
+            Json::Array documents;
+            for(const auto& row:rows.value()) {
+                if(row.tenant!=ctx.tenant) continue;
+                const auto decision=iam.can(ctx,"nimbus:iam:policy:read",ResourceId(row.id.raw()),"policy",{});
+                policy=decision.policyId;
+                if(!decision.allowed) continue;
+                Json document;
+                if(!parse(QJsonDocument(row.toJson()).toJson(QJsonDocument::Compact),document) || !document.object())
+                    return finish(ErrorCode::Unavailable,method,route,&ctx);
+                std::get<Json::Object>(document.value)["id"]=bytes(row.id.toString());
+                Json::Array attachedUsers,attachedRoles;
+                for(const auto& id:row.attachedUsers) attachedUsers.emplace_back(bytes(id.toString()));
+                for(const auto& id:row.attachedRoles) attachedRoles.emplace_back(bytes(id.toString()));
+                std::get<Json::Object>(document.value)["attachedUsers"]=attachedUsers;
+                std::get<Json::Object>(document.value)["attachedRoles"]=attachedRoles;
+                documents.push_back(document);
+            }
+            Json body=Json::Object{{"policies",documents}};
+            if(canonical(body).size()>512*1024) return finish(ErrorCode::Unavailable,method,route,&ctx);
+            return finish(ErrorCode::Ok,method,route,&ctx,body);
+        }
+        if(method=="POST" && path=="/permissions/simulate") {
+            if(!keys(p,{"sessionToken","actorId","action","resourceId"}) || text(p,"action").size()>128)
+                return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            const auto decision=iam.can(ctx,"nimbus:iam:analyze",ResourceId(ctx.tenant.raw()),"Tenant",{});
+            policy=decision.policyId;
+            if(!decision.allowed) return finish(ErrorCode::Forbidden,method,route,&ctx);
+            const auto actor=UserId::fromString(text(p,"actorId").toStdString());
+            const auto resource=ResourceId::fromString(text(p,"resourceId").toStdString());
+            const auto action=text(p,"action").toStdString();
+            if(!actor.isValid() || !resource.isValid() ||
+               std::find(core::iam::knownActions().begin(),core::iam::knownActions().end(),action)==core::iam::knownActions().end())
+                return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            const auto user=iam.store().userById(actor);
+            if(!user || user.value().tenant!=ctx.tenant) return finish(ErrorCode::NotFound,method,route,&ctx);
+            std::string type;
+            Tags tags;
+            if(action=="nimbus:iam:role:assume") {
+                const auto role=iam.store().roleById(RoleId(resource.raw()));
+                if(!role || role.value().tenant!=ctx.tenant) return finish(ErrorCode::NotFound,method,route,&ctx);
+                if(!iam.can(ctx,"nimbus:iam:identity:read",ResourceId(ctx.tenant.raw()),"Tenant",{}).allowed)
+                    return finish(ErrorCode::Forbidden,method,route,&ctx);
+                type="role";
+            } else {
+                if(!engine) return finish(ErrorCode::Unavailable,method,route,&ctx);
+                const auto target=engine->getResource(ctx,resource);
+                if(!target || target.value().tenant!=ctx.tenant) return finish(ErrorCode::NotFound,method,route,&ctx);
+                type=toString(target.value().kind); tags=target.value().tags;
+                if(!iam.can(ctx,"nimbus:resource:read",resource,type,tags).allowed)
+                    return finish(ErrorCode::Forbidden,method,route,&ctx);
+            }
+            const auto answer=iam.simulateCan(ctx.tenant,actor,action,resource,type,tags);
+            Json::Array explanations;
+            for(const auto& item:answer.explanations) explanations.emplace_back(bytes(item));
+            return finish(ErrorCode::Ok,method,route,&ctx,Json::Object{
+                {"question",bytes(answer.question)},{"answer",bytes(answer.answer)},{"explanations",explanations}});
+        }
         if(method=="POST" && (path=="/policies" || path=="/policies/validate")) {
             if(!keys(p,path=="/policies"?
                      std::initializer_list<const char*>{"sessionToken","idempotencyKey","document"}:
@@ -376,9 +453,21 @@ struct Server::Impl {
             const auto decision=iam.can(ctx,"nimbus:iam:policy:write",ResourceId(ctx.actor.raw()),"user",{});
             policy=decision.policyId;
             if(!decision.allowed) return finish(ErrorCode::Forbidden,method,route,&ctx);
+            const auto& doc=*p.at("document").object();
+            if(doc.count("id")) {
+                const auto id=PolicyId::fromString(text(doc,"id").toStdString());
+                const auto rows=iam.store().policies();
+                if(!rows) return finish(rows.code(),method,route,&ctx);
+                const auto found=std::find_if(rows.value().begin(),rows.value().end(),
+                    [&](const auto& row){return row.tenant==ctx.tenant && row.id==id;});
+                if(found==rows.value().end()) return finish(ErrorCode::NotFound,method,route,&ctx);
+                if(!iam.can(ctx,"nimbus:iam:policy:write",ResourceId(id.raw()),"policy",{}).allowed)
+                    return finish(ErrorCode::Forbidden,method,route,&ctx);
+            }
             if(path=="/policies/validate") {
                 // Parsing validates without persistence, generated IDs or IAM reload.
-                const auto parsed=core::iam::parsePolicyJson(document,ctx.tenant,PolicyId(ctx.actor.raw()));
+                const auto parsed=core::iam::parsePolicyJson(document,ctx.tenant,
+                    doc.count("id")?PolicyId::fromString(text(doc,"id").toStdString()):PolicyId(ctx.actor.raw()));
                 if(!parsed) return finish(parsed.code(),method,route,&ctx);
                 const auto issues=core::iam::validatePolicy(parsed.value());
                 if(!issues.empty()) return finish(ErrorCode::ValidationFailed,method,route,&ctx);
@@ -476,7 +565,7 @@ struct Server::Impl {
             const auto snapshot=engine->snapshot(ctx);
             if(!snapshot) return finish(snapshot.code(),method,route,&ctx);
             Json::Array resources,nodes,links;
-            std::set<std::string> visible;
+            std::set<std::string> visible,hosts;
             for(const auto& item:snapshot.value().resources) {
                 if(item.tenant!=ctx.tenant) continue;
                 const auto decision=iam.can(ctx,"nimbus:resource:read",item.id,toString(item.kind),item.tags);
@@ -485,14 +574,17 @@ struct Server::Impl {
                     return reply(ErrorCode::Unavailable);
                 if(decision.allowed && resources.size()<200) {
                     visible.insert(item.id.toString());
+                    if(item.host) hosts.insert(item.host->toString());
                     resources.push_back(resourceBody(item));
                 }
             }
             for(const auto& node:snapshot.value().nodes)
-                if(visible.count(node.id)) nodes.emplace_back(Json::Object{{"id",bytes(node.id)},
+                if(visible.count(node.id) || (node.kind==ResourceKind::Host && hosts.count(node.id)))
+                    nodes.emplace_back(Json::Object{{"id",bytes(node.id)},
                     {"label",bytes(node.label)},{"zone",bytes(node.zone)},{"kind",toString(node.kind)},{"state",int(node.state)}});
             for(const auto& link:snapshot.value().links)
-                if(visible.count(link.from) && visible.count(link.to))
+                if((visible.count(link.from) && (visible.count(link.to) || hosts.count(link.to))) ||
+                   (visible.count(link.to) && hosts.count(link.from)))
                     links.emplace_back(Json::Object{{"from",bytes(link.from)},{"to",bytes(link.to)},{"degraded",link.degraded}});
             // Global metrics/alerts and host-only topology are intentionally not disclosed.
             Json body=Json::Object{{"at",snapshot.value().at},{"resources",resources},{"nodes",nodes},{"links",links}};
@@ -658,6 +750,248 @@ struct Server::Impl {
             return finish(ErrorCode::Ok,method,route,&ctx,resourceBody(r.value()));
         }
         if(method=="POST" && path=="/resources") return create(e,p,ctx,method,route);
+        return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+    }
+    Json dashboard(const Json::Object& p,const AuthContext& ctx,const QByteArray& method,const QByteArray& route) {
+        if(!keys(p,{"sessionToken"})) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+        if(!iam.can(ctx,"nimbus:billing:read",ResourceId(ctx.tenant.raw()),"Billing",{}).allowed ||
+           !iam.can(ctx,"nimbus:audit:read",ResourceId(ctx.tenant.raw()),"Audit",{}).allowed)
+            return finish(ErrorCode::Forbidden,method,route,&ctx);
+        if(!engine || !services.billing || !audit) return finish(ErrorCode::Unavailable,method,route,&ctx);
+        ResourceFilter filter; filter.limit=1000;
+        const auto rows=engine->listResources(ctx,filter);
+        if(!rows || rows.value().size()>=1000) return finish(ErrorCode::Unavailable,method,route,&ctx);
+        Capacity reserved;
+        std::int64_t count=0,running=0;
+        for(const auto& row:rows.value()) {
+            if(row.tenant!=ctx.tenant || !iam.can(ctx,"nimbus:resource:read",row.id,toString(row.kind),row.tags).allowed) continue;
+            if(row.capacity.isNegative() || reserved.cpuMilli>INT64_MAX-row.capacity.cpuMilli ||
+               reserved.ramMiB>INT64_MAX-row.capacity.ramMiB || reserved.storageMiB>INT64_MAX-row.capacity.storageMiB)
+                return finish(ErrorCode::Unavailable,method,route,&ctx);
+            reserved=reserved+row.capacity; ++count;
+            if(row.observed==ObservedState::Running) ++running;
+        }
+        if(auto* real=dynamic_cast<RealCloudEngine*>(engine)) {
+            const auto settled=real->settleUsage(ctx);
+            if(!settled) return finish(settled.code(),method,route,&ctx);
+        }
+        // Dashboard cost covers the last simulated 24 hours, never auth wall time.
+        const auto now=engine->clock().now();
+        if(now<0) return finish(ErrorCode::Unavailable,method,route,&ctx);
+        const auto invoice=services.billing->invoice(ctx.tenant,std::max<Tick>(0,now-86400000),std::max<Tick>(1,now));
+        const auto anomalies=audit->anomalies(ctx.tenant);
+        if(!invoice || !anomalies) return finish(ErrorCode::Unavailable,method,route,&ctx);
+        std::int64_t alerts=0;
+        for(const auto& alert:anomalies.value()) if(alert.tenant && *alert.tenant==ctx.tenant) ++alerts;
+        const auto rate=std::int64_t(callTimes[bytes(ctx.tenant.toString())].size())*1000;
+        Json::Object body{{"scope","tenant"},{"at",now},{"resourceCount",count},{"runningResources",running},
+            {"reservedCapacity",Json::Object{{"cpuMilli",reserved.cpuMilli},{"ramMiB",reserved.ramMiB},{"storageMiB",reserved.storageMiB}}},
+            {"cost",invoice.value().total},{"callsPerSecondMilli",rate},{"activeAlerts",alerts}};
+        if(ctx.actor==services.simulationOperator &&
+           iam.can(ctx,"nimbus:platform:read",ResourceId(ctx.tenant.raw()),"Tenant",{}).allowed) {
+            const auto utilization=engine->utilization(ctx);
+            if(!utilization || !std::isfinite(utilization.value().fillRatio) || !std::isfinite(utilization.value().fragmentation))
+                return finish(ErrorCode::Unavailable,method,route,&ctx);
+            body["scope"]="platform";
+            body["fillRatioPermille"]=std::int64_t(std::clamp(utilization.value().fillRatio,0.,1.)*1000);
+            body["fragmentationPermille"]=std::int64_t(std::clamp(utilization.value().fragmentation,0.,1.)*1000);
+        }
+        return finish(ErrorCode::Ok,method,route,&ctx,body);
+    }
+    Json billingConsole(const Json::Object& e,const Json::Object& p,const AuthContext& ctx,
+                        const QByteArray& method,const QByteArray& path,const QByteArray& route) {
+        const auto decision=iam.can(ctx,method=="POST"?"nimbus:billing:manage":"nimbus:billing:read",
+                                    ResourceId(ctx.tenant.raw()),"Billing",{});
+        policy=decision.policyId;
+        if(!decision.allowed) return finish(ErrorCode::Forbidden,method,route,&ctx);
+        if(!services.billing) return finish(ErrorCode::Unavailable,method,route,&ctx);
+        if(path=="/quotas" && method=="GET") {
+            if(!keys(p,{"sessionToken"})) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            auto* real=dynamic_cast<RealCloudEngine*>(engine);
+            if(!real) return finish(ErrorCode::Unavailable,method,route,&ctx);
+            const auto quota=services.billing->getQuota(ctx.tenant);
+            const auto usage=real->quotaUsage(ctx);
+            if(!quota || !usage) return finish(ErrorCode::Unavailable,method,route,&ctx);
+            const auto& q=quota.value(); const auto& u=usage.value();
+            return finish(ErrorCode::Ok,method,route,&ctx,Json::Object{
+                {"quota",Json::Object{{"maxVms",q.maxVms},{"maxCpuMilli",q.maxCpuMilli},{"maxRamMiB",q.maxRamMiB},
+                    {"maxStorageMiB",q.maxStorageMiB},{"maxNetworks",q.maxNetworks},{"softSpendLimit",q.softSpendLimit},
+                    {"hardSpendLimit",q.hardSpendLimit}}},
+                {"usage",Json::Object{{"vms",u.vms},{"cpuMilli",u.cpuMilli},{"ramMiB",u.ramMiB},{"storageMiB",u.storageMiB},
+                    {"networks",u.networks},{"spent",u.spent}}}});
+        }
+        if(path=="/usage" && method=="GET") {
+            if(!keys(p,{"sessionToken","from","to"}) || !p.count("from") || !p.count("to") ||
+               !p.at("from").integer() || !p.at("to").integer() || number(p,"from")<0 ||
+               number(p,"to")<number(p,"from") || number(p,"to")-number(p,"from")>31622400000LL)
+                return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            if(auto* real=dynamic_cast<RealCloudEngine*>(engine)) {
+                const auto settled=real->settleUsage(ctx);
+                if(!settled) return finish(settled.code(),method,route,&ctx);
+            }
+            const auto rows=services.billing->usageEvents(ctx.tenant,number(p,"from"),number(p,"to"));
+            if(!rows) return finish(rows.code(),method,route,&ctx);
+            std::int64_t cpu=0,storage=0,traffic=0;
+            auto add=[](std::int64_t& sum,std::int64_t value) {
+                if(value<0 || sum>std::numeric_limits<std::int64_t>::max()-value) return false;
+                sum+=value; return true;
+            };
+            Json::Array events;
+            for(const auto& row:rows.value()) {
+                if(row.tenant!=ctx.tenant) return finish(ErrorCode::Unavailable,method,route,&ctx);
+                if(!add(cpu,row.cpuSeconds) || !add(storage,row.storageMiBSeconds) || !add(traffic,row.trafficMiB))
+                    return finish(ErrorCode::Unavailable,method,route,&ctx);
+                events.emplace_back(Json::Object{{"resourceId",bytes(row.resource.toString())},
+                    {"templateName",bytes(row.templateName)},{"from",row.periodStart},{"to",row.periodEnd},
+                    {"cpuSeconds",row.cpuSeconds},{"storageMiBSeconds",row.storageMiBSeconds},{"trafficMiB",row.trafficMiB}});
+            }
+            Json body=Json::Object{{"from",number(p,"from")},{"to",number(p,"to")},{"events",events},
+                {"cpuSeconds",cpu},{"storageMiBSeconds",storage},{"trafficMiB",traffic}};
+            if(canonical(body).size()>512*1024) return finish(ErrorCode::Unavailable,method,route,&ctx);
+            return finish(ErrorCode::Ok,method,route,&ctx,body);
+        }
+        if(path=="/quotas" && method=="POST") {
+            if(p.size()!=9 || !keys(p,{"sessionToken","idempotencyKey","maxVms","maxCpuMilli","maxRamMiB",
+                                      "maxStorageMiB","maxNetworks","softSpendLimit","hardSpendLimit"}))
+                return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            for(const char* field:{"maxVms","maxCpuMilli","maxRamMiB","maxStorageMiB","maxNetworks","softSpendLimit","hardSpendLimit"})
+                if(!p.at(field).integer() || number(p,field)<0 ||
+                   number(p,field)>((QByteArray(field)=="maxVms" || QByteArray(field)=="maxNetworks")?
+                                    std::int64_t(INT32_MAX):std::numeric_limits<std::int64_t>::max()))
+                    return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            Quota quota;
+            quota.maxVms=std::int32_t(number(p,"maxVms")); quota.maxNetworks=std::int32_t(number(p,"maxNetworks"));
+            quota.maxCpuMilli=number(p,"maxCpuMilli"); quota.maxRamMiB=number(p,"maxRamMiB");
+            quota.maxStorageMiB=number(p,"maxStorageMiB"); quota.softSpendLimit=number(p,"softSpendLimit");
+            quota.hardSpendLimit=number(p,"hardSpendLimit");
+            if(quota.hardSpendLimit && quota.softSpendLimit>quota.hardSpendLimit)
+                return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            return command(e,p,ctx,method,route,[&](const std::string&) {
+                try { services.billing->setQuota(ctx.tenant,quota); return reply(ErrorCode::Ok); }
+                catch(...) { return reply(ErrorCode::Unavailable); }
+            });
+        }
+        return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+    }
+    Json identity(const Json::Object& e,const Json::Object& p,const AuthContext& ctx,
+                  const QByteArray& method,const QByteArray& path,const QByteArray& route) {
+        const auto decision=iam.can(ctx,method=="GET"?"nimbus:iam:identity:read":"nimbus:iam:identity:write",
+                                    ResourceId(ctx.tenant.raw()),"Tenant",{});
+        policy=decision.policyId;
+        if(!decision.allowed) return finish(ErrorCode::Forbidden,method,route,&ctx);
+        auto boundBody=[](const PermissionBound& bound) {
+            Json::Array actions;
+            for(const auto& action:bound.maxActions) actions.emplace_back(bytes(action));
+            return Json(Json::Object{{"maxActions",actions},{"maxResources",Json::Object{
+                {"cpuMilli",bound.maxResources.cpuMilli},{"ramMiB",bound.maxResources.ramMiB},
+                {"storageMiB",bound.maxResources.storageMiB}}},{"maxSpend",bound.maxSpend}});
+        };
+        if(method=="GET" && (path=="/identity" || path=="/identity/users" ||
+                            path=="/identity/groups" || path=="/identity/roles")) {
+            if(!keys(p,{"sessionToken"})) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            const auto users=iam.store().users();
+            const auto groups=iam.store().groups();
+            const auto roles=iam.store().roles();
+            if(!users || !groups || !roles) return finish(ErrorCode::Unavailable,method,route,&ctx);
+            std::set<std::string> localGroups,localRoles;
+            Json::Array us,gs,rs;
+            for(const auto& row:roles.value()) if(row.tenant==ctx.tenant) {
+                localRoles.insert(row.id.toString());
+                rs.emplace_back(Json::Object{{"id",bytes(row.id.toString())},{"name",bytes(row.name)},{"bound",boundBody(row.bound)}});
+            }
+            for(const auto& row:groups.value()) if(row.tenant==ctx.tenant) localGroups.insert(row.id.toString());
+            for(const auto& row:groups.value()) if(row.tenant==ctx.tenant) {
+                const auto members=iam.store().rolesOfGroup(row.id);
+                if(!members) return finish(ErrorCode::Unavailable,method,route,&ctx);
+                Json::Array ids;
+                for(const auto& id:members.value()) if(localRoles.count(id.toString())) ids.emplace_back(bytes(id.toString()));
+                gs.emplace_back(Json::Object{{"id",bytes(row.id.toString())},{"name",bytes(row.name)},{"roleIds",ids}});
+            }
+            for(const auto& row:users.value()) if(row.tenant==ctx.tenant) {
+                const auto memberships=iam.store().groupsOfUser(row.id);
+                const auto assignments=iam.store().rolesOfUser(row.id);
+                if(!memberships || !assignments) return finish(ErrorCode::Unavailable,method,route,&ctx);
+                Json::Array gids,rids;
+                for(const auto& id:memberships.value()) if(localGroups.count(id.toString())) gids.emplace_back(bytes(id.toString()));
+                for(const auto& id:assignments.value()) if(localRoles.count(id.toString())) rids.emplace_back(bytes(id.toString()));
+                us.emplace_back(Json::Object{{"id",bytes(row.id.toString())},{"name",bytes(row.name)},
+                    {"active",row.active},{"groupIds",gids},{"roleIds",rids}});
+            }
+            Json body=Json::Object{{"users",us},{"groups",gs},{"roles",rs}};
+            if(canonical(body).size()>512*1024) return finish(ErrorCode::Unavailable,method,route,&ctx);
+            return finish(ErrorCode::Ok,method,route,&ctx,body);
+        }
+        if(method!="POST") return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+        if(path=="/identity/users" || path=="/identity/groups" || path=="/identity/roles") {
+            if(!keys(p,{"sessionToken","idempotencyKey","name","bound"}) ||
+               !p.count("name") || !p.at("name").string() || text(p,"name").trimmed().isEmpty() ||
+               text(p,"name").size()>128 || (path!="/identity/roles" && p.count("bound")))
+                return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            PermissionBound bound;
+            if(path=="/identity/roles") {
+                if(!p.count("bound") || !p.at("bound").object()) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+                const auto& b=*p.at("bound").object();
+                if(b.size()!=3 || !keys(b,{"maxActions","maxResources","maxSpend"}) ||
+                   !std::get_if<Json::Array>(&b.at("maxActions").value) || !b.at("maxResources").object() || !b.at("maxSpend").integer())
+                    return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+                for(const auto& action:*std::get_if<Json::Array>(&b.at("maxActions").value)) {
+                    if(!action.string()) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+                    bound.maxActions.push_back(action.string()->toStdString());
+                }
+                const auto& capacity=*b.at("maxResources").object();
+                if(capacity.size()!=3 || !keys(capacity,{"cpuMilli","ramMiB","storageMiB"}))
+                    return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+                for(const auto& item:capacity) if(!item.second.integer()) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+                bound.maxResources={number(capacity,"cpuMilli"),number(capacity,"ramMiB"),number(capacity,"storageMiB")};
+                bound.maxSpend=number(b,"maxSpend");
+                if(!core::iam::validPermissionBound(bound)) return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            }
+            return command(e,p,ctx,method,route,[&](const std::string&) {
+                if(path=="/identity/users") {
+                    const auto r=iam.createUser(ctx,text(p,"name").toStdString());
+                    return r?reply(ErrorCode::Ok,Json::Object{{"id",bytes(r.value().toString())}},201):reply(r.code());
+                }
+                if(path=="/identity/groups") {
+                    const auto r=iam.createGroup(ctx,text(p,"name").toStdString());
+                    return r?reply(ErrorCode::Ok,Json::Object{{"id",bytes(r.value().toString())}},201):reply(r.code());
+                }
+                const auto r=iam.createRole(ctx,text(p,"name").toStdString(),bound);
+                return r?reply(ErrorCode::Ok,Json::Object{{"id",bytes(r.value().toString())}},201):reply(r.code());
+            });
+        }
+        if(path=="/identity/group-members" || path=="/identity/role-members") {
+            if(!keys(p,{"sessionToken","idempotencyKey","userId","groupId","roleId"}))
+                return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            const auto user=UserId::fromString(text(p,"userId").toStdString());
+            const auto group=core::iam::GroupId::fromString(text(p,"groupId").toStdString());
+            const auto role=RoleId::fromString(text(p,"roleId").toStdString());
+            if(path=="/identity/group-members" && (!user.isValid() || !group.isValid() || p.count("roleId")))
+                return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            if(path=="/identity/role-members" && (!role.isValid() || bool(p.count("userId"))==bool(p.count("groupId")) ||
+               (p.count("userId") && !user.isValid()) || (p.count("groupId") && !group.isValid())))
+                return finish(ErrorCode::InvalidArgument,method,route,&ctx);
+            if(user.isValid()) {
+                const auto row=iam.store().userById(user);
+                if(!row || row.value().tenant!=ctx.tenant) return finish(ErrorCode::NotFound,method,route,&ctx);
+            }
+            if(group.isValid()) {
+                const auto rows=iam.store().groups();
+                if(!rows) return finish(ErrorCode::Unavailable,method,route,&ctx);
+                if(std::none_of(rows.value().begin(),rows.value().end(),
+                    [&](const auto& row){return row.id==group && row.tenant==ctx.tenant;}))
+                    return finish(ErrorCode::NotFound,method,route,&ctx);
+            }
+            if(role.isValid()) {
+                const auto row=iam.store().roleById(role);
+                if(!row || row.value().tenant!=ctx.tenant) return finish(ErrorCode::NotFound,method,route,&ctx);
+            }
+            return command(e,p,ctx,method,route,[&](const std::string&) {
+                const auto r=path=="/identity/group-members"?iam.addGroupMember(ctx,user,group):
+                    iam.addRoleMember(ctx,role,user.isValid()?std::optional<UserId>(user):std::nullopt,
+                                      group.isValid()?std::optional<core::iam::GroupId>(group):std::nullopt);
+                return reply(r.code());
+            });
+        }
         return finish(ErrorCode::InvalidArgument,method,route,&ctx);
     }
     Json integrated(const Json::Object& e,const Json::Object& p,const AuthContext& ctx,

@@ -3,8 +3,11 @@
 #include <QMainWindow>
 #include <QByteArray>
 #include <QThread>
+#include <QJsonObject>
+#include <functional>
 
 #include "nimbus/console/ResourceModel.hpp"
+#include "nimbus/console/ApiSession.hpp"
 
 class QLabel;
 class QLineEdit;
@@ -26,6 +29,9 @@ private:
     void authenticate();
     void loadAudit();
     void loadResources();
+    void apiCall(QString method, QString path, QJsonObject payload,
+                 std::function<void(QByteArray, QString)> done = {});
+    void createResource();
     void applyResourceRows(const QByteArray& body);
     void finishTask(QThread* thread);
     void showMessage(const QString& message, bool error = false);
@@ -49,5 +55,11 @@ private:
     QByteArray keyId_;
     quint16 port_ = 4545;
     QThread* task_ = nullptr;
+    ApiSession* apiSession_ = nullptr;
+    quint64 requestSerial_ = 0;
+    quint64 pendingRequest_ = 0;
+    std::function<void(QByteArray, QString)> pendingDone_;
+    QLineEdit* resourceName_ = nullptr;
+    QComboBox* resourceKind_ = nullptr;
 };
 }

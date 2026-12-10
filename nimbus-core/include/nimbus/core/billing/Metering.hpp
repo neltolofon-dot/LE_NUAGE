@@ -39,6 +39,10 @@ public:
     ~BillingEngine() override;
 
     void setQuota(const contracts::TenantId& tenant, const contracts::Quota& quota);
+    [[nodiscard]] contracts::Result<contracts::Quota> getQuota(
+        const contracts::TenantId& tenant) const;
+    [[nodiscard]] contracts::Result<std::vector<contracts::UsageEvent>> usageEvents(
+        const contracts::TenantId& tenant, contracts::Tick from, contracts::Tick to) const;
     [[nodiscard]] contracts::Result<contracts::Invoice> invoice(
         const contracts::TenantId& tenant, contracts::Tick from, contracts::Tick to) const override;
     [[nodiscard]] contracts::Result<contracts::Money> independentRecompute(
