@@ -293,5 +293,43 @@ la machine de soutenance.
 ## Prochaine action précise
 
 Brancher `DeploymentController::snapshot()` et le transcript `hotes` sur `ICloudEngine` /
-`ConsoleSnapshot` avec Nel, puis étendre `hotes` aux scènes 5 à 10 lorsque F5–F9 seront
+`ConsoleSnapshot` avec Nel, puis étendre `hotes` aux scènes 5 à 10 lorsque F5-F9 seront
 disponibles. Ne pas modifier `docs/REQUIREMENTS.md` unilatéralement.
+
+## Revue F10 — comparaison avec Nel (2026-12-10)
+
+- **Objet** : comparer `feat/billing` (`5400c99`) à l'implémentation F10 de Nel au commit
+  demandé `8d670be`, puis constater l'état courant de sa branche, réécrite pendant la
+  revue.
+- **Livrable** : `docs/BILLING-REVIEW-STEVE.md` (révision 3 ; §1 à §6 portent sur
+  `8d670be`, §12 sur l'état courant `ed98359`/`bb2edc7`).
+- **Fichiers** : ajout de ce document et de cette note. Aucune branche fusionnée, aucun
+  code F10 réécrit, aucun fichier de Nel modifié.
+- **Méthode** : `git fetch --all --prune`, lecture intégrale des deux modules,
+  compilation des deux versions (`feat/billing` et `8d670be`) et exécution des tests
+  ciblés (Qt 6.12.1/MinGW 15.1.0, CMake 3.30.5, OpenSSL 3.4.1), complétées par des
+  sondes jetables non versionnées. L'état courant de Nel est analysé statiquement
+  (diff `8d670be..ed98359`, points d'appel API), non recompilé.
+- **Résultats** : `test_billing` (Steve) 8/8 (412 ms) ; `test-core-billing` (Nel
+  `8d670be`) 5/5 (354 ms) ; `BillingEngine.cpp` et `Metering.cpp` compilent sans
+  avertissement en `-Wall -Wextra`. `-Werror` non activé, ASan/UBSan/TSan non
+  exécutés.
+- **Constats à `8d670be`** : Nel — quota non cumulatif, plafonds monétaires fondés sur
+  `storageMiB*2`, factures jamais persistées, `LIMIT 10000` silencieux, aucune
+  déduplication ; Steve — invariant `amount = quantity × unitPrice` violé (sonde :
+  7300 contre 7400), recalcul « indépendant » tautologique, `quota_usage` jamais
+  alimenté hors tests, pas de réservation atomique F3.
+- **Constat sur l'état courant** : Nel a corrigé ces points (quotas projetés et
+  raccordés dans `RealCloudEngine`, dépense réelle, `usage_keys`, refus au-delà de
+  10 000, périodes à cheval refusées, arithmétique contrôlée, lignes par palier,
+  recalcul par formule fermée). Restent : pas de registre de migration, factures
+  archivées nulle part (désormais documenté), `database/schema/billing_001.sql` non
+  utilisé et divergent.
+- **Recommandation** : conserver l'implémentation F10 courante de Nel comme base
+  unique ; **ne pas fusionner `feat/billing`** ; n'en porter que les garanties utiles
+  (migrations versionnées, archivage de facture si le produit le demande, tests
+  d'intégration `Scheduler`/digest). Décision et intégration appartiennent à Nel ;
+  message en §10 du document.
+- **Prochaine action** : transmettre le document à Nel, obtenir son arbitrage
+  (archivage des factures oui/non, registre de migration), puis fournir les patches
+  et tests correspondants sans toucher à ses fichiers.
