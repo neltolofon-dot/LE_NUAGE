@@ -40,7 +40,11 @@ Pour une création, `params` contient aussi la clé d’idempotence, donc elle e
 
 Bornes cibles : profondeur JSON ≤ 16, ≤ 128 paramètres au total (membres d’objets), tableaux ≤ 256 éléments, chaîne ≤ 64 KiB, chemin ≤ 2 048 octets, méthode ≤ 16 octets, nonce 16–128 caractères ASCII, keyId ≤ 128 octets. Rejeter champs inconnus, types invalides et actions inconnues. Valider profondeur/nombre en amont ou pendant parsing borné, pas après expansion illimitée.
 
-Horodatage en millisecondes `Tick` : fenêtre cible ±30 000 ms autour de l’horloge convenue. Insérer atomiquement le nonce par principal authentifié ; conserver jusqu’à ce qu’aucune date admissible ne permette le rejeu. Refuser nonce déjà vu, signature fausse, session expirée/révoquée. La politique temporelle doit fonctionner avec l’horloge simulée des scènes.
+Ces 128 membres restent la borne des **requêtes**. `TcpApiClient` utilise
+`parseResponse` pour les réponses de listes/snapshots : 16 384 membres agrégés,
+avec les mêmes bornes de trame, profondeur, chaînes et tableaux.
+
+Horodatage en millisecondes `Tick` : fenêtre cible ±30 000 ms autour de l’horloge de sécurité convenue. Insérer atomiquement le nonce par principal authentifié ; conserver jusqu’à ce qu’aucune date admissible ne permette le rejeu. Refuser nonce déjà vu, signature fausse, session expirée/révoquée. Dans l'hôte autonome cette horloge est distincte du temps moteur simulé : une avance de simulation ne modifie ni l'anti-rejeu ni l'expiration des sessions.
 
 Débit cible par tenant : seau de 100 jetons, renouvellement 20/s, une requête coûte un jeton ; paramètres configurables bornés. Ajouter limites globales et pré-authentification par connexion/origine pour les requêtes dont le tenant n’est pas encore vérifié.
 
@@ -96,8 +100,12 @@ reprise du moteur réel après destruction d'un processus.
 | `GET /audit/anomalies` | mêmes filtres | Alertes du locataire authentifié uniquement |
 | `GET /audit.csv` | mêmes filtres | CSV protégé contre les formules, retour JSON `{"csv": "..."}` |
 
-Les créations exposées ici concernent VM (`VirtualMachine`), conteneurs simulés
-(`Container`) et volumes (`Volume`). Les autres routes et types sont refusés.
+Les routes ajoutées le 10/12 (snapshots, désiré, réseaux, déploiements,
+simulation privilégiée, politiques/analyse, coffre et factures) et leurs
+permissions sont décrites dans `INTEGRATION-ENGINE.md`. `POST /resources`
+accepte aussi Network (tag `nimbus/cidr` requis), SecurityGroup,
+PublicAddress et Deployment. Cela n'implique pas un CRUD complet des règles
+stateful ni de l'appairage.
 Les paramètres optionnels et leurs types restent strictement validés : ne pas
 ajouter tenant, acteur, MFA ou rôle assumé aux paramètres.
 

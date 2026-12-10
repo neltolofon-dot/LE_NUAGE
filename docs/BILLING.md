@@ -41,11 +41,14 @@ Ce contrôle ne remplace pas un audit comptable externe.
 créateur, avec requêtes préparées, WAL et clés étrangères. Chaque lecture de
 mesure est filtrée par locataire **avant** agrégation. Les événements invalides
 (durée négative, locataire absent, petite valeur négative) sont refusés sans
-exception et sans insertion. Le journal conserve au plus 10 000 événements par
-requête ; la période facturable est bornée à 366 jours.
+exception et sans insertion pour l'ancienne interface `record`. L'intégration
+utilise `recordOnce`, qui renvoie un résultat durable et dédupliqué.
+Une erreur SQL ou plus de 10 000 événements provoque un refus, pas une lecture
+tronquée ; la période facturable est bornée à 366 jours et ne doit pas couper
+un intervalle mesuré.
 
-Les factures et lignes sont enregistrées dans la même base ; l'unicité
-`(tenant, période)` empêche deux factures concurrentes pour la même période.
+Le schéma contient des tables de factures, mais `invoice()` calcule le résultat
+à partir des événements : aucun archivage automatique des factures n'est revendiqué.
 `QPdfWriter` produit une facture PDF en mémoire, sans impression ni fichier
 temporaire.
 
@@ -57,8 +60,15 @@ via `IBillingEngine` dans son ordonnanceur. Un quota dur refuse ; un quota
 souple autorise en signalant. Les limites d'action et de plafonds IAM restent
 indépendantes : une autorisation n'est pas une réservation de capacité.
 
+Depuis le raccordement du 10/12, l'adaptateur fournit à `checkUsageQuota`
+la consommation prospective cumulative, comptes VM/réseaux et dépense annuelle
+réellement mesurée. Le contrat ordonnanceur `checkQuota`, limité à une
+`Capacity`, reste une barrière de capacité complémentaire ; il n'invente aucune
+dépense à partir des MiB. Voir `INTEGRATION-ENGINE.md` pour les mesures, bornes
+et états incertains entre bases.
+
 Limites : aucun tarif configurable à l'exécution, pas de remises, pas de
-plusieurs devises, pas de routes TCP pour les factures, et aucun appel à un
-service externe. La période et les compteurs sont simulés ; aucune mesure
-système réelle n'est effectuée.
-*** End Patch
+plusieurs devises, aucun appel à un service externe. Les routes TCP facture,
+recalcul et PDF exigent `nimbus:billing:read` sur le locataire authentifié.
+La période et les compteurs sont simulés ; aucune mesure système réelle n'est
+effectuée.

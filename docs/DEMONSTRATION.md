@@ -2,8 +2,10 @@
 
 Scénario cible du PDF, pages 13–14. Les scènes 1 à 4 disposent depuis la branche
 `feat/cloud-engine` d’un exécutable auto-vérifié, `hotes` (`hotes --scene all --seed N`),
-branché sur les composants F1–F4/F11. Elles ne passent pas encore par l’API ni par la console
-(Nel) ; les scènes 5 à 10 restent à implémenter. Toutes devront être enchaînables par l’outil
+branché sur les composants F1–F4/F11. Un parcours TCP réel et ses tests ont été ajoutés
+le 10/12 ; leur portée et leurs résultats exacts figurent dans `PROGRESS-NEL.md`.
+Ils ne constituent pas à eux seuls les sept scènes intégrales ni les propriétés
+S1–S10. Toutes devront être enchaînables par l’outil
 de test et lançables séparément, avec graine et données rejouables. Chaque scène montre
 requête/événement, décision expliquée, état et audit.
 

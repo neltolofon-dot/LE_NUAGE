@@ -13,7 +13,13 @@ F7 : correctif IAM `696dd7b`, API `5217ede`. Validation finale Debug/ASan :
 11/11 dans chaque configuration ; limites d'intégration dans `PROGRESS-NEL.md`.
 Le moteur réel et le journal F9 ne sont pas remplacés par les doubles des tests.
 
-F8 : coffre `b49c79e`, 27/27. F6 : analyseur, 28/28. F10 : facturation entière, 29/29. Chacal et F12 partiel : 30/30 Debug. Reste : éditeur/dashboard F12 et intégration API du moteur.
+F8 : coffre `b49c79e`, 27/27. F6 : analyseur, 28/28. F10 : facturation entière, 29/29. Chacal et F12 partiel : 30/30 Debug (preuves historiques).
+
+Priorité du 10/12 : adaptateur moteur réel et parcours API/console, sans
+finition visuelle F12. Raccordements et limites dans `INTEGRATION-ENGINE.md`,
+validation/publication dans la dernière section de `PROGRESS-NEL.md`.
+La reprise durable des contrôleurs et les sept scènes intégrales restent
+distinctes du simple branchement de l'adaptateur.
 
 F9 : journal réel `c2ceb7c`, intégration API `e958e2f`. Premier aperçu graphique
 connecté `a2e2a84` ; F12 complet reste à réaliser. Validation finale commune :

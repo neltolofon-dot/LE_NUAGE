@@ -2,6 +2,10 @@
 
 ## État courant
 
+La section **Intégration fonctionnelle du 10/12/2026**, en fin de fichier,
+fait autorité pour la reprise. Les sections suivantes conservent les preuves
+historiques de chaque livraison, pas l'état courant de tous les raccordements.
+
 - **Branche** : `feat/security-console` exclusivement.
 - **Dernier commit publié** : `099cdadbfcde50c33f0d6c134d337c6bf94aecd4`
   (fusion de la PR moteur `1e555e9`). Push et SHA distant vérifiés.
@@ -351,9 +355,113 @@ Dernier commit publié : `8e9030223aca3414971ce163f444b221e91cae19` ; SHA distan
 vérifié. `main` reste à `1e555e98648ddb5e5669c4af78e086a9db3f0481`.
 Test Chacal réel documenté dans `docs/CHACAL.md`.
 
-## Prochaine action précise
+## Prochaine action historique (09/12)
 
 Compléter F12 : éditeur de politiques avec validation et simulateur, tableau de
 bord complet et dialogues dédiés. Puis intégrer le moteur de Steve à `ICloudEngine`
 côté API/console pour exécuter les sept scènes demandées par le PDF. Ne pas
 fusionner cette branche vers `main` sans coordination.
+
+## Intégration fonctionnelle du 10/12/2026
+
+Priorité utilisateur : moteur réel, pas de finition/design F12.
+Départ vérifié : `8d670be6e129fa401748e1cf2cfb093da38b66a4`, identique au
+SHA distant `feat/security-console`. Deux fichiers RealCloudEngine non suivis
+préexistants ont été conservés et complétés. Aucun reset ni fusion vers `main`.
+
+### Changements
+
+- `nimbus-api/{include/nimbus/api,src}/RealCloudEngine.*` : adaptateur réel F1/F2/
+  F3/F4/F11 et flotte `hotes`, placements, CIDR/IPAM, contrôleurs, topologie
+  locataire, démo idempotente, temps simulé persistant et mesures entières.
+- `Server.hpp`, `Server.cpp` : services injectés F6/F8/F10, snapshots et état
+  désiré, réseaux/déploiements/simulation, politiques et analyse autorisées ;
+  réservation/résultat/livraison d'audit durables partagés par les nouvelles mutations.
+  Opérateur global de simulation configuré localement **et** vérifié IAM.
+- `main.cpp`, CMake, `scripts/run-preview.py` : hôte avec moteur réel et services
+  réels, clé externe indépendante du coffre, profil privé conservé, horloges
+  anti-rejeu et simulation séparées. Le 503 « moteur absent » n'est plus le
+  fonctionnement normal ; les vraies indisponibilités restent des erreurs.
+- `Metering.hpp/.cpp`, `test_billing.cpp` : admission complète projetée
+  (comptes/capacités/dépense), erreurs SQL fermées, `recordOnce` transactionnel
+  avec déduplication durable, contrôles d'entiers et périodes non alignées
+  refusées. Aucune minute ni aucun trafic factice facturés à la création.
+- `PolicyJson.cpp` : actions applicatives connues `resource:update`,
+  `iam:analyze`, `simulation:inject`. Aucun changement d'interface des contrats.
+- `Protocol.hpp/.cpp`, `test_protocol.cpp` : budget borné de réponse distinct
+  pour les listes (16 384 membres), sans élargir les requêtes (128 membres).
+- `MainWindow.cpp` : données réelles via `/snapshot`/IApiClient dans le worker,
+  rafraîchissement chaîné avec audit, effacement à la déconnexion/erreur.
+  Aucun travail de disposition, style, animation ou direction artistique.
+- Nouveaux `test_real_engine.cpp`, `test_real_tcp.cpp` : composants réels,
+  TCP loopback signé, pas de double moteur présenté comme preuve.
+- Documentation réconciliée : README, ROADMAP, DEMONSTRATION,
+  INTEGRATION-ENGINE, BILLING, SECRETS, PROTOCOL et présente note.
+
+### Preuves et portée
+
+Vérifications préalables : compilation ciblée `-Werror` de l'hôte/console et
+`core.billing` (1/1, sortie 0). Hôte autonome réellement lancé avec clés
+temporaires privées : bootstrap, connexion, trois ressources réelles,
+avance simulée de 60000 ms sans dérégler la signature murale, facture non nulle,
+redémarrage sans duplication et tick restauré ; sortie 0.
+Les clés et données temporaires de ce contrôle ont été supprimées.
+Logs `/tmp/opencode/engine-host-{final-build,smoke}.log`,
+`/tmp/opencode/engine-billing-{build,test}.log`.
+
+Validation finale après arrêt et réconciliation de tous les écrivains :
+**32/32 Debug** (44,22 s), **32/32 ASan** (70,59 s), sorties 0.
+Configurations et compilations `-Werror` sorties 0 ; aucun diagnostic
+`warning:`/`error:` dans leurs quatre logs. Les quatre scènes `hotes` passent
+en Debug et ASan : **34/34, 27/27, 23/23, 14/14**, soit **98/98** contrôles,
+sorties 0. L'hôte autonome a été revérifié après les derniers changements,
+sortie 0. `git diff --check` et syntaxe Python : sorties 0.
+Logs `/tmp/opencode/engine-final-{config-debug,build-debug,ctest-debug,scenes-debug,config-asan,build-asan,ctest-asan,scenes-asan,host-check,hygiene}.log`.
+
+Commandes de validation finale du lot :
+
+```sh
+cmake -S . -B build-engine-debug -DCMAKE_BUILD_TYPE=Debug -DNIMBUS_WERROR=ON
+cmake --build build-engine-debug -j4
+QT_QPA_PLATFORM=offscreen ctest --test-dir build-engine-debug --output-on-failure
+./build-engine-debug/hotes/hotes --scene all --seed 20261209
+cmake --preset asan -B build-engine-asan -DNIMBUS_WERROR=ON
+cmake --build build-engine-asan -j4
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 QT_QPA_PLATFORM=offscreen ctest --test-dir build-engine-asan --output-on-failure
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 ./build-engine-asan/hotes/hotes --scene all --seed 20261209
+python3 /tmp/opencode/nimbus-host-check.py
+git diff --check
+python3 -c 'import ast,pathlib; ast.parse(pathlib.Path("scripts/run-preview.py").read_text())'
+```
+
+Le script temporaire d'hôte vérifie le vrai exécutable avec clés privées
+éphémères ; les tests versionnés restent `api.real_engine` et `api.real_tcp`.
+Les premiers essais ciblés ont échoué (compilation de l'adaptateur préexistant,
+actions IAM non déclarées, fixture saturée/sans CIDR, budget de réponse JSON,
+état `Present` au lieu de `Running` dans la scène panne). Ces échecs ne sont
+pas des validations : les sources/fixtures ont été corrigées puis les contrôles
+ciblés relancés. Dernier TCP ciblé : 1/1, sortie 0, 2,22 s ; sept slots métier
+avec services réels, logs `/tmp/opencode/real-tcp-final-{build,test}.log`.
+
+### Publication
+
+Code publié : `041074092a731f21a3e00cff76940ef2db158e15`.
+`git push origin HEAD:feat/security-console` : sortie 0 ;
+`git ls-remote origin refs/heads/feat/security-console` confirme ce SHA.
+Documentation de livraison dans le commit suivant. Contrats et fichiers métier
+de Steve inchangés ; aucune fusion vers `main`.
+
+### Limites et prochaine étape
+
+Voir `INTEGRATION-ENGINE.md` pour les routes, permissions, bornes et états 0/1/2.
+Pas d'atomicité distribuée ni de rollback implicite après erreur d'audit.
+Les clés de mutation des secrets sont à usage unique, sans empreinte de clair.
+Les contrôleurs sont explicitement indisponibles après redémarrage de l'hôte :
+leur reprise durable reste à coordonner avec Steve, sans inventer de convergence.
+Simulation pilotée par ticks, admission bornée à moins de 1000 ressources,
+mesures bornées à 10000 par période ; pas de preuve des sept scènes intégrales,
+du CRUD stateful/appairage ou de toutes les contraintes interactives du jury.
+F12 complet, direction artistique, Windows et TSan non réalisés dans ce lot.
+Ne pas fusionner vers `main` sans coordination. La prochaine décision
+fonctionnelle concerne la reprise des contrôleurs, pas la création d'un moteur
+factice ou l'effacement des états incertains.
