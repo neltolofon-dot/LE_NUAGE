@@ -45,3 +45,7 @@ Thumbs.db
 
 # Local dependency prefix (installed outside the repo)
 .nimbus-deps/
+
+# Python bytecode
+__pycache__/
+*.pyc

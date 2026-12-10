@@ -11,14 +11,33 @@
 #include <QFileInfo>
 #include <QTextStream>
 #include <QTimer>
+#ifndef Q_OS_WIN
 #include <unistd.h>
+#else
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 #include <algorithm>
+
+#ifdef Q_OS_WIN
+namespace {
+bool privateWindowsEntry(const QFileInfo& info, bool directory) {
+    const auto attrs = GetFileAttributesW(reinterpret_cast<LPCWSTR>(info.absoluteFilePath().utf16()));
+    return attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_REPARSE_POINT) &&
+           (directory ? info.isDir() : info.isFile());
+}
+}
+#endif
 
 // All services are real, local, thread-confined implementations.
 int main(int argc,char** argv) {
+#ifndef Q_OS_WIN
     if(qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM") &&
        qEnvironmentVariableIsEmpty("DISPLAY") && qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY"))
         qputenv("QT_QPA_PLATFORM","offscreen");
+#endif
     QGuiApplication app(argc,argv);
     QTextStream err(stderr);
     const QString state=qEnvironmentVariable("NIMBUS_STATE_DIR");
@@ -32,6 +51,14 @@ int main(int argc,char** argv) {
         return 2;
     }
     const QFileInfo dir(state), info(config);
+#ifdef Q_OS_WIN
+    // NTFS ACL validation is not implemented: only explicitly confirmed local synthetic demos.
+    if(qEnvironmentVariable("NIMBUS_WINDOWS_PRIVATE_PROFILE_CONFIRMED")!="1" ||
+       qEnvironmentVariable("NIMBUS_DEMO")!="1" || !privateWindowsEntry(dir,true) ||
+       !privateWindowsEntry(info,false)) {
+        err<<"Windows demo requires a private NTFS profile confirmed by the operator.\n"; return 2;
+    }
+#else
     const auto forbidden=QFile::ReadGroup|QFile::WriteGroup|QFile::ExeGroup|
                          QFile::ReadOther|QFile::WriteOther|QFile::ExeOther;
     if(dir.ownerId()!=getuid() || info.ownerId()!=getuid() ||
@@ -40,6 +67,7 @@ int main(int argc,char** argv) {
        !(info.permissions()&QFile::ReadOwner) || !(info.permissions()&QFile::WriteOwner)) {
         err<<"State directory and credential file require private owner-only permissions.\n"; return 2;
     }
+#endif
     QFile file(config);
     if(!file.open(QIODevice::ReadOnly) || file.size()>4096) { err<<"Credential configuration unavailable.\n"; return 2; }
     nimbus::api::Json json;
@@ -55,6 +83,11 @@ int main(int argc,char** argv) {
         err<<"Invalid credential configuration.\n"; return 2;
     }
     const QFileInfo auditInfo(auditConfig);
+#ifdef Q_OS_WIN
+    if(!privateWindowsEntry(auditInfo,false)) {
+        err<<"Audit key must be a regular, non-reparse file.\n"; return 2;
+    }
+#else
     if(!auditInfo.isFile() || auditInfo.isSymLink() ||
        auditInfo.ownerId()!=info.ownerId() || (auditInfo.permissions()&forbidden) ||
        !(auditInfo.permissions()&QFile::ReadOwner) ||
@@ -62,6 +95,7 @@ int main(int argc,char** argv) {
        (auditInfo.permissions()&QFile::ExeOwner)) {
         err<<"Audit key requires an independent private 0600 regular file.\n"; return 2;
     }
+#endif
     QFile auditFile(auditConfig);
     if(!auditFile.open(QIODevice::ReadOnly) || auditFile.size()>64) {
         err<<"Audit key unavailable.\n"; return 2;
@@ -79,11 +113,17 @@ int main(int argc,char** argv) {
         err<<"Invalid or reused audit key.\n"; return 2;
     }
     const QFileInfo vaultInfo(vaultConfig);
+#ifdef Q_OS_WIN
+    if(!privateWindowsEntry(vaultInfo,false)) {
+        err<<"Vault key must be a regular, non-reparse file.\n"; return 2;
+    }
+#else
     if(!vaultInfo.isFile() || vaultInfo.isSymLink() || vaultInfo.ownerId()!=getuid() ||
        (vaultInfo.permissions()&forbidden) || !(vaultInfo.permissions()&QFile::ReadOwner) ||
        !(vaultInfo.permissions()&QFile::WriteOwner) || (vaultInfo.permissions()&QFile::ExeOwner)) {
         err<<"Vault key requires an independent private 0600 regular file.\n"; return 2;
     }
+#endif
     QFile vaultFile(vaultConfig);
     if(!vaultFile.open(QIODevice::ReadOnly) || vaultFile.size()>64) {
         err<<"Vault key unavailable.\n"; return 2;

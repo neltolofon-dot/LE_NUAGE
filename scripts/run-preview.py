@@ -15,6 +15,14 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
 def private(path, directory=False):
+    if os.name == "nt":
+        # Windows has no POSIX uid/mode: Qt only mirrors the read-only attribute.
+        # Require a real file or directory (not a link/reparse point); the profile
+        # inherits the user-private ACL of %LOCALAPPDATA%.
+        present = path.is_dir() if directory else path.is_file()
+        if not present or path.is_symlink() or (path.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+            raise RuntimeError("Le profil doit être un fichier ou dossier réel, sans lien symbolique.")
+        return
     info = path.lstat()
     expected = stat.S_ISDIR if directory else stat.S_ISREG
     if (not expected(info.st_mode) or info.st_uid != os.getuid()
@@ -29,9 +37,14 @@ def write_new(path, content):
 
 
 def main():
-    if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+    if os.name == "nt" and os.environ.get("NIMBUS_WINDOWS_PRIVATE_PROFILE_CONFIRMED") != "1":
+        raise RuntimeError("Vérifier l’ACL NTFS privée et confirmer explicitement avant de créer le profil de démonstration.")
+    if os.name != "nt" and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
         raise RuntimeError("Ouvrir un terminal dans la session graphique pour lancer cet aperçu.")
-    base = pathlib.Path(os.environ.get("XDG_STATE_HOME", str(pathlib.Path.home() / ".local/state")))
+    if os.name == "nt":
+        base = pathlib.Path(os.environ.get("LOCALAPPDATA", str(pathlib.Path.home() / "AppData/Local")))
+    else:
+        base = pathlib.Path(os.environ.get("XDG_STATE_HOME", str(pathlib.Path.home() / ".local/state")))
     base.mkdir(parents=True, exist_ok=True)
     state = base / "nimbus-preview"
     try:
@@ -61,11 +74,19 @@ def main():
     if not 1 <= port <= 65535:
         raise RuntimeError("Port d'aperçu invalide.")
     build = ROOT / "build-debug"
-    subprocess.run(["cmake", "-S", str(ROOT), "-B", str(build),
-                    "-DCMAKE_BUILD_TYPE=Debug"], check=True)
+    configure = ["cmake", "-S", str(ROOT), "-B", str(build), "-DCMAKE_BUILD_TYPE=Debug"]
+    if os.name == "nt" and not (build / "CMakeCache.txt").exists():
+        # CMake's default Windows generator is Visual Studio/NMake; this project
+        # requires a MinGW-w64 toolchain consistent with the Qt build.
+        configure += ["-G", "Ninja", "-DCMAKE_C_COMPILER=gcc", "-DCMAKE_CXX_COMPILER=g++"]
+    subprocess.run(configure, check=True)
     subprocess.run(["cmake", "--build", str(build), "--target",
                     "nimbus-api-server", "nimbus-console", "-j4"], check=True)
-    api, console = build / "nimbus-api/nimbus-api-server", build / "nimbus-console/nimbus-console"
+    if os.name == "nt":
+        # qt_standard_project_setup() puts all Windows executables next to Qt DLLs.
+        api, console = build / "nimbus-api-server.exe", build / "nimbus-console.exe"
+    else:
+        api, console = build / "nimbus-api/nimbus-api-server", build / "nimbus-console/nimbus-console"
     env = os.environ.copy()
     if env.get("QT_QPA_PLATFORM") in ("offscreen", "minimal"):
         env.pop("QT_QPA_PLATFORM")

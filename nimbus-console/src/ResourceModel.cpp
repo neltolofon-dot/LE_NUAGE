@@ -106,9 +106,36 @@ ResourceFilter::ResourceFilter(QObject* parent) : QSortFilterProxyModel(parent) 
     setFilterCaseSensitivity(Qt::CaseInsensitive);
     setSortCaseSensitivity(Qt::CaseInsensitive);
 }
-void ResourceFilter::setStateFilter(QString state) { state_ = std::move(state); invalidateFilter(); }
-void ResourceFilter::setKindFilter(QString kind) { kind_ = std::move(kind); invalidateFilter(); }
-void ResourceFilter::setTextFilter(QString text) { text_ = std::move(text); invalidateFilter(); }
+void ResourceFilter::setStateFilter(QString state) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+    beginFilterChange();
+    state_ = std::move(state);
+    endFilterChange();
+#else
+    state_ = std::move(state);
+    invalidateFilter();
+#endif
+}
+void ResourceFilter::setKindFilter(QString kind) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+    beginFilterChange();
+    kind_ = std::move(kind);
+    endFilterChange();
+#else
+    kind_ = std::move(kind);
+    invalidateFilter();
+#endif
+}
+void ResourceFilter::setTextFilter(QString text) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+    beginFilterChange();
+    text_ = std::move(text);
+    endFilterChange();
+#else
+    text_ = std::move(text);
+    invalidateFilter();
+#endif
+}
 bool ResourceFilter::filterAcceptsRow(int row, const QModelIndex& parent) const {
     const auto* m = qobject_cast<const ResourceModel*>(sourceModel());
     if (!m || row < 0 || row >= m->rowCount(parent)) return false;

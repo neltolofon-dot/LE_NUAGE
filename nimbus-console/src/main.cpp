@@ -1,18 +1,42 @@
 #include <QApplication>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <cstdio>
+#ifndef Q_OS_WIN
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#else
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 #include "nimbus/console/MainWindow.hpp"
 #include "nimbus/console/Theme.hpp"
 
 namespace {
 bool readCredentials(const char* path, QByteArray& keyId, QByteArray& secretHex) {
+    QByteArray content;
+#ifdef Q_OS_WIN
+    if (qEnvironmentVariable("NIMBUS_WINDOWS_PRIVATE_PROFILE_CONFIRMED") != "1" ||
+        qEnvironmentVariable("NIMBUS_DEMO") != "1") return false;
+    const QFileInfo info(QString::fromLocal8Bit(path));
+    const auto attrs = GetFileAttributesW(reinterpret_cast<LPCWSTR>(info.absoluteFilePath().utf16()));
+    if (attrs == INVALID_FILE_ATTRIBUTES || (attrs & FILE_ATTRIBUTE_REPARSE_POINT) ||
+        !info.isFile() || info.size() <= 0 || info.size() > 4096) return false;
+    QFile file(info.absoluteFilePath());
+    if (!file.open(QIODevice::ReadOnly)) return false;
+    content = file.read(4097);
+    if (content.size() != info.size() || content.size() > 4096) {
+        content.fill('\0');
+        return false;
+    }
+#else
     const int fd = ::open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
     if (fd < 0) return false;
     struct Descriptor {
@@ -24,7 +48,6 @@ bool readCredentials(const char* path, QByteArray& keyId, QByteArray& secretHex)
         info.st_uid != ::geteuid() || (info.st_mode & 0777) != 0600 ||
         info.st_size <= 0 || info.st_size > 4096) return false;
 
-    QByteArray content;
     content.reserve(static_cast<qsizetype>(info.st_size));
     char buffer[512];
     for (;;) {
@@ -38,6 +61,7 @@ bool readCredentials(const char* path, QByteArray& keyId, QByteArray& secretHex)
         content.fill('\0');
         return false;
     }
+#endif
     QJsonParseError parseError {};
     const auto document = QJsonDocument::fromJson(content, &parseError);
     content.fill('\0');
