@@ -1,11 +1,14 @@
 # Exigences et critères d’acceptation
 
 Source : cahier des charges, parties 4 et 6 (pages 8–12). Chaque ligne est obligatoire.
+**Reprise finale du 10/12 depuis `9404389` : la matrice réconciliée et les
+résultats actuels sont dans [FINAL-VALIDATION.md](FINAL-VALIDATION.md).**
+Les statuts ci-dessous sont conservés comme historique, pas comme état courant.
 La matrice initiale ci-dessous conserve les critères du socle ; pour F1–F11, Chacal et l'aperçu F12,
 l'aperçu F12 et les aspects couverts de S1/S2/S3/S5/S7/S8/S9, les suivis en fin de document remplacent le
 statut initial. Aucun test IAM ne valide le moteur cloud réel ni les scènes finales.
 
-## Matrice fonctionnelle complète
+## Critères fonctionnels et état initial — historique
 
 | ID | Responsable | Critères d’acceptation | Statut |
 |---|---|---|---|
@@ -20,9 +23,9 @@ statut initial. Aucun test IAM ne valide le moteur cloud réel ni les scènes fi
 | F9 — Audit et détection | Nel | Chaque appel : qui, quoi, origine, date, résultat et politique appliquée ; journal chaîné par condensats. Détection des rafales, énumérations inexistantes, refus répétés et origines inhabituelles. Export CSV protégé contre injection de formule. | non implémenté |
 | F10 — Mesure, quotas, facturation | Nel | Mesure périodique : heures de calcul par gabarit, stockage et trafic. Quotas souples/durs. Tarifs par paliers, facture PDF, calculs entiers, arrondis documentés ; recalcul indépendant de vérification. | non implémenté |
 | F11 — Pannes et chaos | Steve | Pannes d’hôte, zone, liaison ; latences et pertes simulées reproductibles par graine. Dégradation propre, services critiques prioritaires, réparation automatique par contrôleurs et état clair dans la console. | non implémenté |
-| F12 — Console Qt | Nel | Arbre Model/View filtré par locataire, état, étiquette. Topologie dessinée : zones, hôtes, machines, réseaux et flux, couleurs d’état et animation des réparations. Éditeur de politiques avec coloration, validation en direct et simulateur. Tableau de bord remplissage, coûts, appels/seconde et alertes. Aucun traitement long dans le fil UI. | non implémenté |
+| F12 — Console Qt | Nel | Arbre Model/View filtré par locataire, état, étiquette. Topologie dessinée : zones, hôtes, machines, réseaux et flux, couleurs d’état et animation des réparations. Éditeur de politiques avec coloration, validation en direct et simulateur. Tableau de bord remplissage, coûts, appels/seconde et alertes. Aucun traitement long dans le fil UI. | partiel — suivi en fin de document |
 
-## Matrice sécurité complète
+## Critères de sécurité et état initial — historique
 
 Les propriétaires ci-dessous portent la preuve ; les frontières communes nécessitent intégration avec l’autre responsable.
 
@@ -118,3 +121,80 @@ identiques octet pour octet.
 Il s'agit des scènes moteur via `hotes`, pas encore de scènes pilotées par la
 console/API ni d'une facture F10. Le cahier des charges comporte **sept scènes**,
 pas dix ; S1–S10 sont les propriétés de sécurité.
+
+
+## Suivi F12 — lot du 10/12
+
+| Élément | État vérifié | Limites |
+|---|---|---|
+| F12 — parcours Qt | Connexion signée, tableau de bord, ressources filtrables, topologie QPainter, éditeur JSON coloré et validé, politiques/identités/secrets/facture/audit/simulation via `IApiClient` dans des workers. Tests widgets sur TCP réel. | Grille d'actions JSON pour certaines opérations avancées ; pas de dialogues dédiés pour chaque association IAM. |
+| Reprise F4 | Journal horodaté avec bande d'IDs et config sérialisée ; rejeu exact après redémarrage pendant scaling/rollout/rollback, projection sans duplication. | Anciens déploiements sans journal refusés de façon ciblée ; pas de rejeu du monde ni de la facturation. |
+| Qt | QMainWindow à onglets, Model/View/proxy, QPainter, souris/clavier, QTimer, QSettings, signaux/slots avec contexte, confirmation des changements. | Aucun branding définitif ; style existant conservé. |
+
+## Refonte premium de la console — 10/12/2026
+
+Cette section remplace la ligne « Qt » ci-dessus pour le branding et la mise en
+page. Elle ne déclare pas F12 entièrement terminé : les limites fonctionnelles
+sont conservées en fin de section.
+
+| Élément | État vérifié | Limites |
+|---|---|---|
+| Design system | Jetons centralisés (`DesignTokens`), thème QSS/QPalette (`Theme`), composants réutilisables, pages séparées, aucun SQL. Palette imposée respectée ; montants en unités serveur entières. | Pas de thème sombre ni de densité configurable. |
+| Marque et assets | Logotype, icône, illustration, signature et slogan ; 46 SVG embarqués dans `resources.qrc`, 100 % hors ligne. | Aucun asset tiers ; aucune capture d’écran physique. |
+| Shell et navigation | Sidebar réductible 9 pages, fil d’Ariane, recherche, locataire, session, panneau contextuel, états chargement/vide/erreur, raccourcis `Ctrl+1..9`, `Ctrl+R`, `Ctrl+K`, `Ctrl+,`. | Préférences locales limitées à la réduction des animations et à la sidebar ; pas de thème sombre. |
+| Vue d’ensemble | Métriques `/dashboard` réelles, portée, réservations, activité issue du journal ; aucune valeur inventée. | Remplissage/fragmentation à 0 % si le moteur ne fournit pas de mesure. |
+| Ressources et topologie | Table Model/View filtrée, détail réel, création auditée ; topologie QPainter avec zoom, pan, sélection, légende, recentrage et pulsation des changements. | Placement limité aux zones/hôtes reçus ; pas de flux réseau dessinés faute de données. |
+| Identités et accès | Répertoire, associations, éditeur JSON coloré, validation serveur, installation idempotente, simulateur de décision. | Pas de suppression d’utilisateurs/groupes/rôles/politiques ; créations et associations ciblées. |
+| Sécurité | Audit filtrable, anomalies, CSV, analyse de privilèges et question de simulation via le moteur réel. | Analyse limitée aux données renvoyées par l’API ; pas de graphe global interactif. |
+| Secrets | Liste, détail, révélation temporaire explicite, versions, rotation confirmée ; valeur jamais réaffichée. | Pas d’effacement de version ; secret de test fictif seulement dans les tests. |
+| Facturation | Quotas/usage, facture vérifiable, recalcul, export PDF base64 ; périodes entières. | Pas de paiement ni de devise ; unités serveur explicites. |
+| Laboratoire et paramètres | Avance d’horloge, injection, chronologie, révision/charge/santé de déploiement, réduction des animations, session. | Commandes simulées locales ; pas de rejeu facturation. |
+| Validation visuelle | 38 captures réelles Qt (10 pages × 3 tailles + dashboard/politiques + 2 dialogues) sous `QT_QPA_PLATFORM=offscreen`, contrôle de non-débordement, navigation clavier/souris. Debug 35/35 (59,76 s) et ASan 35/35 (101,79 s), `-Werror`, sorties 0. | Captures hors écran ; pas de haute densité ni Windows ; pas de jury externe. |
+
+La refonte ne change ni `ApiSession`/`IApiClient`, ni les contrats, ni les
+travaux de Steve. Le correctif `/policies/validate` empêche seulement l’ajout
+d’une clé d’idempotence refusée par le serveur. Les limites F12 restent :
+opérations IAM avancées non exposées au-delà des parcours cités, rejeu F4 limité
+au monde moteur (pas la facturation), anciens déploiements sans journal refusés,
+`api_commands.state0` non rouvert, pas d’atomicité distribuée, pas de TSan, pas
+de Windows, sept scènes PDF non déclarées terminées. Aucune fusion vers `main`.
+
+## Reprise de livraison et conformité — 10/12/2026
+
+La source PDF a été relue intégralement et son extraction fraîche comparée au
+texte de référence (sortie 0). Les contrats partagés, les fichiers métier de
+Steve et les tests préexistants sont conservés.
+
+- **F2/F3** : nouvelles frontières TCP réelles pour contraintes d'affinité,
+  anti-affinité et priorité, aperçu de placement expliqué, groupes stateful et
+  trafic de VM. Règles persistantes dans la table existante, tracker distinct par
+  VM, connexions non restaurées après redémarrage. La convention du tag
+  `nimbus/securityGroup` et l'accès préparé à la table existante ont reçu
+  l'accord Nel/Steve confirmé explicitement par l'utilisateur.
+- **F10/S7/S8** : recalcul sans appel à `invoice`, formule distincte, bornes de
+  période et arithmétique vérifiée, quotas persistés mal typés/négatifs refusés.
+  Tests ajoutés : mesures maximales, overflow cumulatif, paliers/arrondis,
+  réactivation depuis `Absent`, huit clients concurrents et retry identique.
+- **Scènes** : bibliothèque/CLI `nimbus-demo` et parcours Laboratoire, via
+  `IApiClient`/TCP/services réels dans une fixture privée. Une chaîne partage sa
+  région ; un nouveau lancement réinitialise uniquement ses données temporaires.
+  La simulation de privilèges reste hypothétique et fondée sur le graphe réel ;
+  elle n'est pas une exploitation offensive ni une élévation effective de session.
+- **F12/S10** : worker de soutenance et fermeture de page non bloquante,
+  vérification GUI d'une réussite réelle et des preuves, captures hors écran.
+  Les résultats finaux Debug/ASan/TSan sont consignés dans `FINAL-VALIDATION.md`,
+  sans extrapoler d'une simple configuration ou des anciens doubles.
+
+Réserves obligatoires restantes : table plutôt qu'arbre hiérarchique de
+ressources, flux réseau non dessinés, interventions du jury sur la fixture non
+entièrement paramétrables depuis le parcours automatique. Les mesures conservent
+le gabarit, mais les lignes de facture regroupent les quantités par métrique.
+Ne pas déclarer une conformité universitaire intégrale sur la seule base des
+tests verts. Aucun rollback global ni atomicité distribuée n'est revendiqué.
+
+**S10 bloquant au terme du lot** : dernière suite complète Debug 44/44,
+ASan 40/44 et TSan 31/44. Le nettoyage OpenSSL identifié a ensuite passé les
+10 tests concernés en Debug et ASan/fuites et trois répétitions du cas de
+fuite ; le contrôle TSan ciblé échoue toujours. Les trois suites complètes
+n'ont pas été rejouées après ce dernier correctif. Détails et échecs conservés
+dans `FINAL-VALIDATION.md` et `docs/evidence/final/`.

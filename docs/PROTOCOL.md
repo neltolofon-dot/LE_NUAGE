@@ -40,7 +40,11 @@ Pour une création, `params` contient aussi la clé d’idempotence, donc elle e
 
 Bornes cibles : profondeur JSON ≤ 16, ≤ 128 paramètres au total (membres d’objets), tableaux ≤ 256 éléments, chaîne ≤ 64 KiB, chemin ≤ 2 048 octets, méthode ≤ 16 octets, nonce 16–128 caractères ASCII, keyId ≤ 128 octets. Rejeter champs inconnus, types invalides et actions inconnues. Valider profondeur/nombre en amont ou pendant parsing borné, pas après expansion illimitée.
 
-Horodatage en millisecondes `Tick` : fenêtre cible ±30 000 ms autour de l’horloge convenue. Insérer atomiquement le nonce par principal authentifié ; conserver jusqu’à ce qu’aucune date admissible ne permette le rejeu. Refuser nonce déjà vu, signature fausse, session expirée/révoquée. La politique temporelle doit fonctionner avec l’horloge simulée des scènes.
+Ces 128 membres restent la borne des **requêtes**. `TcpApiClient` utilise
+`parseResponse` pour les réponses de listes/snapshots : 16 384 membres agrégés,
+avec les mêmes bornes de trame, profondeur, chaînes et tableaux.
+
+Horodatage en millisecondes `Tick` : fenêtre cible ±30 000 ms autour de l’horloge de sécurité convenue. Insérer atomiquement le nonce par principal authentifié ; conserver jusqu’à ce qu’aucune date admissible ne permette le rejeu. Refuser nonce déjà vu, signature fausse, session expirée/révoquée. Dans l'hôte autonome cette horloge est distincte du temps moteur simulé : une avance de simulation ne modifie ni l'anti-rejeu ni l'expiration des sessions.
 
 Débit cible par tenant : seau de 100 jetons, renouvellement 20/s, une requête coûte un jeton ; paramètres configurables bornés. Ajouter limites globales et pré-authentification par connexion/origine pour les requêtes dont le tenant n’est pas encore vérifié.
 
@@ -91,13 +95,38 @@ reprise du moteur réel après destruction d'un processus.
 | `DELETE /sessions/<id>` | `sessionToken` | Même contrôle de révocation |
 | `GET /resources` | `sessionToken` | Au plus 200 ressources, chacune autorisée avant retour |
 | `GET /resources/<id>` | `sessionToken` | Lecture filtrée par locataire, décision IAM sur les métadonnées réelles |
-| `POST /resources` | `sessionToken`, `idempotencyKey`, `kind`, `name`, `image`, `flavor`, `zone`, `cpuMilli`, `ramMiB`, `storageMiB` | IAM création et plafonds avant appel du moteur |
+| `POST /resources` | `sessionToken`, `idempotencyKey`, `kind`, `name`, `image`, `flavor`, `zone`, `cpuMilli`, `ramMiB`, `storageMiB`, `tags` ; `affinity`, `antiAffinity`, `priority` optionnels pour VM/conteneur | IAM création et lecture de chaque référence, quotas cumulés avant effet |
+| `POST /resources/preview` | Même forme que création, clé enveloppe/paramètres concordante | Ordonnanceur réel sans création ; réponse `placed`, `host`, `explanation`, `rejections` |
+| `POST /security-groups/<id>/configure` | `sessionToken`, clé fraîche `idempotencyKey`, `rules` | Groupe du locataire, IAM `resource:update`, au plus 64 règles persistantes ; remplacement transactionnel |
+| `POST /security-groups/<id>/evaluate` | `sessionToken`, clé fraîche, `ingress`, `protocol`, `port`, `remote` | F2 stateful réel ; réponse `allowed` ; état de connexion borné et expirant |
+| `POST /resources/<id>/traffic` | Mêmes paramètres de flux | IAM `resource:update` sur la VM et `resource:read` sur son groupe ; tracker distinct par VM |
 | `GET /audit` | `sessionToken` requis ; `from`, `to`, `limit` optionnels | `nimbus:audit:read`, locataire issu de la session, au plus 200 lignes |
 | `GET /audit/anomalies` | mêmes filtres | Alertes du locataire authentifié uniquement |
 | `GET /audit.csv` | mêmes filtres | CSV protégé contre les formules, retour JSON `{"csv": "..."}` |
 
-Les créations exposées ici concernent VM (`VirtualMachine`), conteneurs simulés
-(`Container`) et volumes (`Volume`). Les autres routes et types sont refusés.
+Les routes ajoutées le 10/12 (snapshots, désiré, réseaux, déploiements,
+simulation privilégiée, politiques/analyse, coffre et factures) et leurs
+permissions sont décrites dans `INTEGRATION-ENGINE.md`. `POST /resources`
+accepte aussi Network (tag `nimbus/cidr` requis), SecurityGroup,
+PublicAddress et Deployment. Cela n'implique pas un CRUD complet de l'appairage.
+Le tag réservé `nimbus/securityGroup` rattache une nouvelle VM à un groupe actif
+du même locataire, validé avant création. Ce tag et la VM sont persistés ensemble.
+Cette convention d'intégration a reçu l'accord Nel/Steve confirmé par
+l'utilisateur ; aucun contrat partagé ni schéma de Steve n'a été modifié.
+Les listes d'affinité/anti-affinité contiennent au plus 32 identifiants de
+ressources du même locataire, sans doublons ni conflit ; priorité de -1000 à 1000.
+L'aperçu n'est ni une réservation ni une garantie d'admission : les quotas
+cumulés complets sont revérifiés dans la création réelle avant effet.
+Une règle de groupe possède exactement `ingress`/`stateful` booléens,
+`protocol` (`tcp`, `udp`, `icmp`), `portFrom`/`portTo` entiers 0..65535 et `cidr`.
+Les règles sont persistées dans la table existante `security_group_rules`,
+filtrées par locataire, relues et revalidées avant chaque évaluation. Une règle
+corrompue fait échouer l'opération ; un ensemble vide refuse tout flux.
+Les connexions sont volatiles : après redémarrage, un retour seul ne bénéficie
+pas d'une autorisation d'entrée antérieure. La reconfiguration invalide les
+trackers du groupe, distincts pour chaque VM.
+Une clé déjà exécutée sur configure/evaluate renvoie `Conflict`, jamais une
+ancienne réponse interprétable comme une connexion encore active.
 Les paramètres optionnels et leurs types restent strictement validés : ne pas
 ajouter tenant, acteur, MFA ou rôle assumé aux paramètres.
 
@@ -123,8 +152,8 @@ incertaines ne sont pas automatiquement recyclées ; voir
 `Server` reçoit des adaptateurs `ICloudEngine` et `IAuditLog`. L'hôte autonome
 injecte désormais le véritable journal F9 et une clé d'audit indépendante via
 `NIMBUS_AUDIT_KEY_FILE`. Une clé incorrecte, un journal altéré ou une erreur de
-stockage refusent le succès ; le démarrage vérifie la chaîne. Le moteur réel
-reste à injecter : les routes de ressources restent indisponibles sans lui.
+stockage refusent le succès ; le démarrage vérifie la chaîne. L'hôte injecte
+également `RealCloudEngine`, le coffre, l'analyseur et la facturation réels.
 
 La réponse `requestId` est l'identifiant public de corrélation à retrouver dans
 `AuditEvent::requestHash`. Il est dérivé d'un aléa public, pas d'un secret ou du

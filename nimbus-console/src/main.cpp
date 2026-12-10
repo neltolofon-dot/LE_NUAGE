@@ -9,23 +9,30 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#else
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
 #endif
 
 #include "nimbus/console/MainWindow.hpp"
+#include "nimbus/console/Theme.hpp"
 
 namespace {
 bool readCredentials(const char* path, QByteArray& keyId, QByteArray& secretHex) {
     QByteArray content;
 #ifdef Q_OS_WIN
-    // Windows has no POSIX 0600 mode to compare: Qt only reflects the read-only
-    // attribute. Require a regular, non-reparse file; the private profile
-    // directory ACL provisioned by the operator remains the trust boundary.
+    if (qEnvironmentVariable("NIMBUS_WINDOWS_PRIVATE_PROFILE_CONFIRMED") != "1" ||
+        qEnvironmentVariable("NIMBUS_DEMO") != "1") return false;
     const QFileInfo info(QString::fromLocal8Bit(path));
-    if (!info.isFile() || info.isSymLink() || info.size() <= 0 || info.size() > 4096) return false;
-    QFile file(QString::fromLocal8Bit(path));
+    const auto attrs = GetFileAttributesW(reinterpret_cast<LPCWSTR>(info.absoluteFilePath().utf16()));
+    if (attrs == INVALID_FILE_ATTRIBUTES || (attrs & FILE_ATTRIBUTE_REPARSE_POINT) ||
+        !info.isFile() || info.size() <= 0 || info.size() > 4096) return false;
+    QFile file(info.absoluteFilePath());
     if (!file.open(QIODevice::ReadOnly)) return false;
-    content = file.readAll();
-    if (content.size() != info.size()) {
+    content = file.read(4097);
+    if (content.size() != info.size() || content.size() > 4096) {
         content.fill('\0');
         return false;
     }
@@ -80,6 +87,9 @@ bool readCredentials(const char* path, QByteArray& keyId, QByteArray& secretHex)
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
+    app.setApplicationName(QStringLiteral("Nimbus Console"));
+    app.setOrganizationName(QStringLiteral("Nimbus"));
+    nimbus::console::theme::apply(app);
     QByteArray keyId;
     QByteArray secretHex;
     const auto args = app.arguments();

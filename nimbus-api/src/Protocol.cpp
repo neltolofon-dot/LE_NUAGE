@@ -11,6 +11,7 @@ class Parser {
     const QByteArray& b;
     qsizetype p = 0;
     unsigned members = 0;
+    const unsigned maxMembers;
     void ws() { while (p < b.size() && (b[p]==' ' || b[p]=='\n' || b[p]=='\r' || b[p]=='\t')) ++p; }
     bool hex(unsigned& n) {
         n=0;
@@ -79,7 +80,7 @@ class Parser {
             for(;;) {
                 QByteArray key;
                 if(c=='{') {
-                    if(++members>128 || !str(key)) return false;
+                    if(++members>maxMembers || !str(key)) return false;
                     ws(); if(p==b.size() || b[p++]!=':') return false;
                 } else if(arr.size()>=256) return false;
                 Json v; if(!val(v,depth+1)) return false;
@@ -113,7 +114,7 @@ class Parser {
         out=Json(n); return true;
     }
 public:
-    explicit Parser(const QByteArray& input):b(input) {}
+    explicit Parser(const QByteArray& input,unsigned limit=128):b(input),maxMembers(limit) {}
     bool run(Json& out) { if(b.isEmpty() || b.size()>MaxFrame || !val(out,1)) return false; ws(); return p==b.size(); }
 };
 QByteArray quote(const QByteArray& s) {
@@ -128,6 +129,7 @@ QByteArray quote(const QByteArray& s) {
 }
 }
 bool parse(const QByteArray& bytes, Json& result) { return Parser(bytes).run(result); }
+bool parseResponse(const QByteArray& bytes, Json& result) { return Parser(bytes,16384).run(result); }
 QByteArray canonical(const Json& j) {
     if(std::holds_alternative<std::nullptr_t>(j.value)) return "null";
     if(const auto* v=std::get_if<bool>(&j.value)) return *v?"true":"false";

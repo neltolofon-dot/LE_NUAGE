@@ -1,0 +1,581 @@
+Internal ctest changing into directory: /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/build-final-tsan
+Test project /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/build-final-tsan
+      Start  1: contracts.ids
+ 1/44 Test  #1: contracts.ids ....................   Passed    0.02 sec
+      Start  2: contracts.clock
+ 2/44 Test  #2: contracts.clock ..................   Passed    0.02 sec
+      Start  3: contracts.result
+ 3/44 Test  #3: contracts.result .................   Passed    0.02 sec
+      Start  4: core.unit
+ 4/44 Test  #4: core.unit ........................   Passed    0.03 sec
+      Start  5: core.iam_policy
+ 5/44 Test  #5: core.iam_policy ..................   Passed    0.92 sec
+      Start  6: core.iam_persistence
+ 6/44 Test  #6: core.iam_persistence .............   Passed    0.36 sec
+      Start  7: core.iam_sessions
+ 7/44 Test  #7: core.iam_sessions ................   Passed  102.05 sec
+      Start  8: core.audit
+ 8/44 Test  #8: core.audit .......................   Passed    3.25 sec
+      Start  9: core.secrets
+ 9/44 Test  #9: core.secrets .....................   Passed    0.24 sec
+      Start 10: core.privileges
+10/44 Test #10: core.privileges ..................   Passed    0.09 sec
+      Start 11: core.billing
+11/44 Test #11: core.billing .....................   Passed    0.20 sec
+      Start 12: f1.resources
+12/44 Test #12: f1.resources .....................   Passed    0.03 sec
+      Start 13: f1.store
+13/44 Test #13: f1.store .........................   Passed    0.29 sec
+      Start 14: f2.cidr
+14/44 Test #14: f2.cidr ..........................   Passed    0.04 sec
+      Start 15: f2.ipam
+15/44 Test #15: f2.ipam ..........................   Passed    0.03 sec
+      Start 16: f2.pairing
+16/44 Test #16: f2.pairing .......................   Passed    0.02 sec
+      Start 17: f2.security_group
+17/44 Test #17: f2.security_group ................   Passed    0.02 sec
+      Start 18: f3.scheduler
+18/44 Test #18: f3.scheduler .....................   Passed    0.03 sec
+      Start 19: f3.strategies
+19/44 Test #19: f3.strategies ....................   Passed    0.02 sec
+      Start 20: f4.autoscaler
+20/44 Test #20: f4.autoscaler ....................   Passed    0.02 sec
+      Start 21: f4.deployment
+21/44 Test #21: f4.deployment ....................   Passed    0.03 sec
+      Start 22: f4.reconciler
+22/44 Test #22: f4.reconciler ....................   Passed    0.02 sec
+      Start 23: f11.chaos_generator
+23/44 Test #23: f11.chaos_generator ..............   Passed    0.03 sec
+      Start 24: hotes.scenes
+24/44 Test #24: hotes.scenes .....................   Passed    0.16 sec
+      Start 25: api.unit
+25/44 Test #25: api.unit .........................   Passed    0.05 sec
+      Start 26: api.protocol
+26/44 Test #26: api.protocol .....................   Passed    1.10 sec
+      Start 27: api.tcp
+27/44 Test #27: api.tcp ..........................***Failed    0.26 sec
+********* Start testing of TcpTest *********
+Config: Using QtTest library 6.8.2, Qt 6.8.2 (x86_64-little_endian-lp64 shared (dynamic) release build; by GCC 14.2.0), parrot 7.5
+PASS   : TcpTest::initTestCase()
+==================
+WARNING: ThreadSanitizer: data race (pid=349645)
+  Read of size 2 at 0x7ffdc7cd2120 by main thread:
+    #0 call /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/nimbus-api/tests/test_tcp.cpp:130 (test-api-tcp+0x19244) (BuildId: 3b5c483b5240b145e38f72c18823ea236f0e458c)
+    #1 login /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/nimbus-api/tests/test_tcp.cpp:136 (test-api-tcp+0x19488) (BuildId: 3b5c483b5240b145e38f72c18823ea236f0e458c)
+    #2 TcpTest::realJournalTamperFailsClosed() <null> (test-api-tcp+0x25797) (BuildId: 3b5c483b5240b145e38f72c18823ea236f0e458c)
+    #3 TcpTest::qt_static_metacall(QObject*, QMetaObject::Call, int, void**) /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/build-final-tsan/nimbus-api/test-api-tcp_autogen/include/test_tcp.moc:129 (test-api-tcp+0x1a2df) (BuildId: 3b5c483b5240b145e38f72c18823ea236f0e458c)
+    #4 QMetaMethodInvoker::invokeImpl(QMetaMethod, void*, Qt::ConnectionType, long long, void const* const*, char const* const*, QtPrivate::QMetaTypeInterface const* const*) <null> (libQt6Core.so.6+0x1a5aed) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #5 <null> <null> (libc.so.6+0x29ca7) (BuildId: 93f70d1a8ae34f8e63c223f1500327fbd717f871)
+
+  Previous write of size 2 at 0x7ffdc7cd2120 by thread T2:
+    #0 operator() /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/nimbus-api/tests/test_tcp.cpp:121 (test-api-tcp+0x18c28) (BuildId: 3b5c483b5240b145e38f72c18823ea236f0e458c)
+    #1 operator() /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:141 (test-api-tcp+0x1d2c5) (BuildId: 3b5c483b5240b145e38f72c18823ea236f0e458c)
+    #2 call_internal<void, QtPrivate::FunctorCall<QtPrivate::IndexesList<>, QtPrivate::List<>, void, (anonymous namespace)::Fixture::Fixture()::<lambda()> >::call((anonymous namespace)::Fixture::Fixture()::<lambda()>&, void**)::<lambda()> > /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:65 (test-api-tcp+0x1d569) (BuildId: 3b5c483b5240b145e38f72c18823ea236f0e458c)
+    #3 call /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:140 (test-api-tcp+0x1d34e) (BuildId: 3b5c483b5240b145e38f72c18823ea236f0e458c)
+    #4 call<QtPrivate::List<>, void> /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:362 (test-api-tcp+0x1d167) (BuildId: 3b5c483b5240b145e38f72c18823ea236f0e458c)
+    #5 impl /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:572 (test-api-tcp+0x1cd73) (BuildId: 3b5c483b5240b145e38f72c18823ea236f0e458c)
+    #6 QObject::event(QEvent*) <null> (libQt6Core.so.6+0x1d5e16) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #7 <null> <null> (libQt6Core.so.6+0x2e1229) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+
+  Location is stack of main thread.
+
+  Location is global '<null>' at 0x000000000000 ([stack]+0x1d120)
+
+  Thread T2 'QThread' (tid=349648, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x568a6) (BuildId: 99ef88596cb10a8ccf307fe1a9070f66a44b1624)
+    #1 QThread::start(QThread::Priority) <null> (libQt6Core.so.6+0x2dfb6e) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #2 TcpTest::realJournalTamperFailsClosed() <null> (test-api-tcp+0x25777) (BuildId: 3b5c483b5240b145e38f72c18823ea236f0e458c)
+    #3 TcpTest::qt_static_metacall(QObject*, QMetaObject::Call, int, void**) /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/build-final-tsan/nimbus-api/test-api-tcp_autogen/include/test_tcp.moc:129 (test-api-tcp+0x1a2df) (BuildId: 3b5c483b5240b145e38f72c18823ea236f0e458c)
+    #4 QMetaMethodInvoker::invokeImpl(QMetaMethod, void*, Qt::ConnectionType, long long, void const* const*, char const* const*, QtPrivate::QMetaTypeInterface const* const*) <null> (libQt6Core.so.6+0x1a5aed) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #5 <null> <null> (libc.so.6+0x29ca7) (BuildId: 93f70d1a8ae34f8e63c223f1500327fbd717f871)
+
+SUMMARY: ThreadSanitizer: data race /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/nimbus-api/tests/test_tcp.cpp:130 in call
+==================
+
+      Start 28: api.real_engine
+28/44 Test #28: api.real_engine ..................   Passed    0.55 sec
+      Start 29: api.real_tcp
+29/44 Test #29: api.real_tcp .....................***Failed    0.29 sec
+********* Start testing of RealTcpTest *********
+Config: Using QtTest library 6.8.2, Qt 6.8.2 (x86_64-little_endian-lp64 shared (dynamic) release build; by GCC 14.2.0), parrot 7.5
+PASS   : RealTcpTest::initTestCase()
+==================
+WARNING: ThreadSanitizer: data race (pid=349652)
+  Read of size 8 at 0x720800001db0 by thread T2:
+    #0 operator() /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/nimbus-api/tests/test_real_tcp.cpp:110 (test-api-real_tcp+0x18236) (BuildId: 55b88facee9a48deb39a8722494f076e44f92ba7)
+    #1 operator() /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:141 (test-api-real_tcp+0x1bfdb) (BuildId: 55b88facee9a48deb39a8722494f076e44f92ba7)
+    #2 call_internal<void, QtPrivate::FunctorCall<QtPrivate::IndexesList<>, QtPrivate::List<>, void, (anonymous namespace)::Fixture::Fixture()::<lambda()> >::call((anonymous namespace)::Fixture::Fixture()::<lambda()>&, void**)::<lambda()> > /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:65 (test-api-real_tcp+0x1c27f) (BuildId: 55b88facee9a48deb39a8722494f076e44f92ba7)
+    #3 call /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:140 (test-api-real_tcp+0x1c064) (BuildId: 55b88facee9a48deb39a8722494f076e44f92ba7)
+    #4 call<QtPrivate::List<>, void> /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:362 (test-api-real_tcp+0x1be7d) (BuildId: 55b88facee9a48deb39a8722494f076e44f92ba7)
+    #5 impl /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:572 (test-api-real_tcp+0x1ba89) (BuildId: 55b88facee9a48deb39a8722494f076e44f92ba7)
+    #6 QObject::event(QEvent*) <null> (libQt6Core.so.6+0x1d5e16) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #7 <null> <null> (libQt6Core.so.6+0x2e1229) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+
+  Previous write of size 8 at 0x720800001db0 by main thread:
+    #0 operator new(unsigned long) ../../../../src/libsanitizer/tsan/tsan_new_delete.cpp:64 (libtsan.so.2+0x9c506) (BuildId: 99ef88596cb10a8ccf307fe1a9070f66a44b1624)
+    #1 invokeMethodCallableHelper<(anonymous namespace)::Fixture::Fixture()::<lambda()>&> /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs.h:622 (test-api-real_tcp+0x1af35) (BuildId: 55b88facee9a48deb39a8722494f076e44f92ba7)
+    #2 invokeMethod<(anonymous namespace)::Fixture::Fixture()::<lambda()>&> /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs.h:469 (test-api-real_tcp+0x1a7d0) (BuildId: 55b88facee9a48deb39a8722494f076e44f92ba7)
+    #3 invokeMethod<(anonymous namespace)::Fixture::Fixture()::<lambda()>&> /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs.h:483 (test-api-real_tcp+0x1a0f7) (BuildId: 55b88facee9a48deb39a8722494f076e44f92ba7)
+    #4 control<(anonymous namespace)::Fixture::Fixture()::<lambda()> > /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/nimbus-api/tests/test_real_tcp.cpp:112 (test-api-real_tcp+0x1993a) (BuildId: 55b88facee9a48deb39a8722494f076e44f92ba7)
+    #5 Fixture /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/nimbus-api/tests/test_real_tcp.cpp:110 (test-api-real_tcp+0x183ae) (BuildId: 55b88facee9a48deb39a8722494f076e44f92ba7)
+    #6 RealTcpTest::absentResourceReactivationCannotBypassQuota() <null> (test-api-real_tcp+0x238db) (BuildId: 55b88facee9a48deb39a8722494f076e44f92ba7)
+    #7 RealTcpTest::qt_static_metacall(QObject*, QMetaObject::Call, int, void**) /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/build-final-tsan/nimbus-api/test-api-real_tcp_autogen/include/test_real_tcp.moc:129 (test-api-real_tcp+0x191fd) (BuildId: 55b88facee9a48deb39a8722494f076e44f92ba7)
+    #8 QMetaMethodInvoker::invokeImpl(QMetaMethod, void*, Qt::ConnectionType, long long, void const* const*, char const* const*, QtPrivate::QMetaTypeInterface const* const*) <null> (libQt6Core.so.6+0x1a5aed) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #9 <null> <null> (libc.so.6+0x29ca7) (BuildId: 93f70d1a8ae34f8e63c223f1500327fbd717f871)
+
+  Location is heap block of size 24 at 0x720800001da0 allocated by main thread:
+    #0 operator new(unsigned long) ../../../../src/libsanitizer/tsan/tsan_new_delete.cpp:64 (libtsan.so.2+0x9c506) (BuildId: 99ef88596cb10a8ccf307fe1a9070f66a44b1624)
+    #1 invokeMethodCallableHelper<(anonymous namespace)::Fixture::Fixture()::<lambda()>&> /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs.h:622 (test-api-real_tcp+0x1af35) (BuildId: 55b88facee9a48deb39a8722494f076e44f92ba7)
+    #2 invokeMethod<(anonymous namespace)::Fixture::Fixture()::<lambda()>&> /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs.h:469 (test-api-real_tcp+0x1a7d0) (BuildId: 55b88facee9a48deb39a8722494f076e44f92ba7)
+    #3 invokeMethod<(anonymous namespace)::Fixture::Fixture()::<lambda()>&> /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs.h:483 (test-api-real_tcp+0x1a0f7) (BuildId: 55b88facee9a48deb39a8722494f076e44f92ba7)
+    #4 control<(anonymous namespace)::Fixture::Fixture()::<lambda()> > /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/nimbus-api/tests/test_real_tcp.cpp:112 (test-api-real_tcp+0x1993a) (BuildId: 55b88facee9a48deb39a8722494f076e44f92ba7)
+    #5 Fixture /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/nimbus-api/tests/test_real_tcp.cpp:110 (test-api-real_tcp+0x183ae) (BuildId: 55b88facee9a48deb39a8722494f076e44f92ba7)
+    #6 RealTcpTest::absentResourceReactivationCannotBypassQuota() <null> (test-api-real_tcp+0x238db) (BuildId: 55b88facee9a48deb39a8722494f076e44f92ba7)
+    #7 RealTcpTest::qt_static_metacall(QObject*, QMetaObject::Call, int, void**) /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/build-final-tsan/nimbus-api/test-api-real_tcp_autogen/include/test_real_tcp.moc:129 (test-api-real_tcp+0x191fd) (BuildId: 55b88facee9a48deb39a8722494f076e44f92ba7)
+    #8 QMetaMethodInvoker::invokeImpl(QMetaMethod, void*, Qt::ConnectionType, long long, void const* const*, char const* const*, QtPrivate::QMetaTypeInterface const* const*) <null> (libQt6Core.so.6+0x1a5aed) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #9 <null> <null> (libc.so.6+0x29ca7) (BuildId: 93f70d1a8ae34f8e63c223f1500327fbd717f871)
+
+  Thread T2 'QThread' (tid=349655, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x568a6) (BuildId: 99ef88596cb10a8ccf307fe1a9070f66a44b1624)
+    #1 QThread::start(QThread::Priority) <null> (libQt6Core.so.6+0x2dfb6e) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #2 RealTcpTest::absentResourceReactivationCannotBypassQuota() <null> (test-api-real_tcp+0x238db) (BuildId: 55b88facee9a48deb39a8722494f076e44f92ba7)
+    #3 RealTcpTest::qt_static_metacall(QObject*, QMetaObject::Call, int, void**) /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/build-final-tsan/nimbus-api/test-api-real_tcp_autogen/include/test_real_tcp.moc:129 (test-api-real_tcp+0x191fd) (BuildId: 55b88facee9a48deb39a8722494f076e44f92ba7)
+    #4 QMetaMethodInvoker::invokeImpl(QMetaMethod, void*, Qt::ConnectionType, long long, void const* const*, char const* const*, QtPrivate::QMetaTypeInterface const* const*) <null> (libQt6Core.so.6+0x1a5aed) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #5 <null> <null> (libc.so.6+0x29ca7) (BuildId: 93f70d1a8ae34f8e63c223f1500327fbd717f871)
+
+SUMMARY: ThreadSanitizer: data race /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/nimbus-api/tests/test_real_tcp.cpp:110 in operator()
+==================
+
+      Start 30: api.console_api
+30/44 Test #30: api.console_api ..................***Failed    0.23 sec
+********* Start testing of ConsoleApiTest *********
+Config: Using QtTest library 6.8.2, Qt 6.8.2 (x86_64-little_endian-lp64 shared (dynamic) release build; by GCC 14.2.0), parrot 7.5
+PASS   : ConsoleApiTest::initTestCase()
+==================
+WARNING: ThreadSanitizer: data race (pid=349656)
+  Read of size 2 at 0x7ffe00cefcd6 by main thread:
+    #0 ConsoleApiTest::identityIsolationAndDurableCommands()::{lambda(char const*, char const*, std::map<QByteArray, nimbus::api::Json, std::less<QByteArray>, std::allocator<std::pair<QByteArray const, nimbus::api::Json> > >, char const*, int)#1}::operator()(char const*, char const*, std::map<QByteArray, nimbus::api::Json, std::less<QByteArray>, std::allocator<std::pair<QByteArray const, nimbus::api::Json> > >, char const*, int) const <null> (test-api-console_api+0x1dd3a) (BuildId: c38b558d82a24162b24f5fd368314647cebb2689)
+    #1 ConsoleApiTest::identityIsolationAndDurableCommands()::{lambda(char const*)#3}::operator()(char const*) const <null> (test-api-console_api+0x1e51c) (BuildId: c38b558d82a24162b24f5fd368314647cebb2689)
+    #2 ConsoleApiTest::identityIsolationAndDurableCommands() <null> (test-api-console_api+0x1facd) (BuildId: c38b558d82a24162b24f5fd368314647cebb2689)
+    #3 ConsoleApiTest::qt_static_metacall(QObject*, QMetaObject::Call, int, void**) /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/build-final-tsan/nimbus-api/test-api-console_api_autogen/include/test_console_api.moc:89 (test-api-console_api+0x175d4) (BuildId: c38b558d82a24162b24f5fd368314647cebb2689)
+    #4 QMetaMethodInvoker::invokeImpl(QMetaMethod, void*, Qt::ConnectionType, long long, void const* const*, char const* const*, QtPrivate::QMetaTypeInterface const* const*) <null> (libQt6Core.so.6+0x1a5aed) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #5 <null> <null> (libc.so.6+0x29ca7) (BuildId: 93f70d1a8ae34f8e63c223f1500327fbd717f871)
+
+  Previous write of size 2 at 0x7ffe00cefcd6 by thread T2:
+    #0 ConsoleApiTest::identityIsolationAndDurableCommands()::{lambda()#1}::operator()() const <null> (test-api-console_api+0x1dad8) (BuildId: c38b558d82a24162b24f5fd368314647cebb2689)
+    #1 QtPrivate::FunctorCall<QtPrivate::IndexesList<>, QtPrivate::List<>, void, ConsoleApiTest::identityIsolationAndDurableCommands()::{lambda()#1}>::call(ConsoleApiTest::identityIsolationAndDurableCommands()::{lambda()#1}&, void**)::{lambda()#1}::operator()() const <null> (test-api-console_api+0x3d6e7) (BuildId: c38b558d82a24162b24f5fd368314647cebb2689)
+    #2 void QtPrivate::FunctorCallBase::call_internal<void, QtPrivate::FunctorCall<QtPrivate::IndexesList<>, QtPrivate::List<>, void, ConsoleApiTest::identityIsolationAndDurableCommands()::{lambda()#1}>::call(ConsoleApiTest::identityIsolationAndDurableCommands()::{lambda()#1}&, void**)::{lambda()#1}>(void**, QtPrivate::FunctorCall<QtPrivate::IndexesList<>, QtPrivate::List<>, void, ConsoleApiTest::identityIsolationAndDurableCommands()::{lambda()#1}>::call(ConsoleApiTest::identityIsolationAndDurableCommands()::{lambda()#1}&, void**)::{lambda()#1}&&) <null> (test-api-console_api+0x3e0cd) (BuildId: c38b558d82a24162b24f5fd368314647cebb2689)
+    #3 QtPrivate::FunctorCall<QtPrivate::IndexesList<>, QtPrivate::List<>, void, ConsoleApiTest::identityIsolationAndDurableCommands()::{lambda()#1}>::call(ConsoleApiTest::identityIsolationAndDurableCommands()::{lambda()#1}&, void**) <null> (test-api-console_api+0x3d770) (BuildId: c38b558d82a24162b24f5fd368314647cebb2689)
+    #4 void QtPrivate::FunctorCallable<ConsoleApiTest::identityIsolationAndDurableCommands()::{lambda()#1}>::call<QtPrivate::List<>, void>(ConsoleApiTest::identityIsolationAndDurableCommands()::{lambda()#1}&, void*, void**) <null> (test-api-console_api+0x3c9e9) (BuildId: c38b558d82a24162b24f5fd368314647cebb2689)
+    #5 QtPrivate::QCallableObject<ConsoleApiTest::identityIsolationAndDurableCommands()::{lambda()#1}, QtPrivate::List<>, void>::impl(int, QtPrivate::QSlotObjectBase*, QObject*, void**, bool*) <null> (test-api-console_api+0x3b49b) (BuildId: c38b558d82a24162b24f5fd368314647cebb2689)
+    #6 QObject::event(QEvent*) <null> (libQt6Core.so.6+0x1d5e16) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #7 <null> <null> (libQt6Core.so.6+0x2e1229) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+
+  Location is stack of main thread.
+
+  Location is global '<null>' at 0x000000000000 ([stack]+0x1bcd6)
+
+  Thread T2 'QThread' (tid=349659, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x568a6) (BuildId: 99ef88596cb10a8ccf307fe1a9070f66a44b1624)
+    #1 QThread::start(QThread::Priority) <null> (libQt6Core.so.6+0x2dfb6e) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #2 ConsoleApiTest::qt_static_metacall(QObject*, QMetaObject::Call, int, void**) /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/build-final-tsan/nimbus-api/test-api-console_api_autogen/include/test_console_api.moc:89 (test-api-console_api+0x175d4) (BuildId: c38b558d82a24162b24f5fd368314647cebb2689)
+    #3 QMetaMethodInvoker::invokeImpl(QMetaMethod, void*, Qt::ConnectionType, long long, void const* const*, char const* const*, QtPrivate::QMetaTypeInterface const* const*) <null> (libQt6Core.so.6+0x1a5aed) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #4 <null> <null> (libc.so.6+0x29ca7) (BuildId: 93f70d1a8ae34f8e63c223f1500327fbd717f871)
+
+SUMMARY: ThreadSanitizer: data race (/home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/build-final-tsan/nimbus-api/test-api-console_api+0x1dd3a) (BuildId: c38b558d82a24162b24f5fd368314647cebb2689) in ConsoleApiTest::identityIsolationAndDurableCommands()::{lambda(char const*, char const*, std::map<QByteArray, nimbus::api::Json, std::less<QByteArray>, std::allocator<std::pair<QByteArray const, nimbus::api::Json> > >, char const*, int)#1}::operator()(char const*, char const*, std::map<QByteArray, nimbus::api::Json, std::less<QByteArray>, std::allocator<std::pair<QByteArray const, nimbus::api::Json> > >, char const*, int) const
+==================
+
+      Start 31: api.controller_restart
+31/44 Test #31: api.controller_restart ...........   Passed    0.89 sec
+      Start 32: api.demo_boundaries
+32/44 Test #32: api.demo_boundaries ..............   Passed    0.30 sec
+      Start 33: demonstration.all
+33/44 Test #33: demonstration.all ................***Failed    0.25 sec
+==================
+WARNING: ThreadSanitizer: data race (pid=349666)
+  Read of size 2 at 0x7ffcaa88a2b8 by main thread:
+    #0 std::__detail::_MakeUniq<nimbus::api::TcpApiClient>::__single_object std::make_unique<nimbus::api::TcpApiClient, unsigned short&, QByteArray const&, int>(unsigned short&, QByteArray const&, int&&) <null> (nimbus-demonstration+0x415c7) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #1 call /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:173 (nimbus-demonstration+0x1b0e0) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #2 Fixture /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:133 (nimbus-demonstration+0x1a1a5) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #3 nimbus::demo::runAll(nimbus::demo::Options const&, std::function<void (nimbus::demo::Evidence const&)>) /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:563 (nimbus-demonstration+0x2ad34) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #4 main /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/main.cpp:32 (nimbus-demonstration+0x14490) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+
+  Previous write of size 2 at 0x7ffcaa88a2b8 by thread T1:
+    #0 operator() /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:129 (nimbus-demonstration+0x19e5e) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #1 operator() /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:149 (nimbus-demonstration+0x2bbc9) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #2 operator() /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:141 (nimbus-demonstration+0x313df) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #3 call_internal<void, QtPrivate::FunctorCall<QtPrivate::IndexesList<>, QtPrivate::List<>, void, nimbus::demo::(anonymous namespace)::Fixture::control<nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()> >(nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()>)::<lambda()> >::call(nimbus::demo::(anonymous namespace)::Fixture::control<nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()> >(nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()>)::<lambda()>&, void**)::<lambda()> > /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:65 (nimbus-demonstration+0x31e03) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #4 call /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:140 (nimbus-demonstration+0x31468) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #5 call<QtPrivate::List<>, void> /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:362 (nimbus-demonstration+0x30eb3) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #6 impl /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:572 (nimbus-demonstration+0x3013f) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #7 QObject::event(QEvent*) <null> (libQt6Core.so.6+0x1d5e16) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #8 <null> <null> (libQt6Core.so.6+0x2e1229) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+
+  Location is stack of main thread.
+
+  Location is global '<null>' at 0x000000000000 ([stack]+0x1f2b8)
+
+  Thread T1 'QThread' (tid=349668, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x568a6) (BuildId: 99ef88596cb10a8ccf307fe1a9070f66a44b1624)
+    #1 QThread::start(QThread::Priority) <null> (libQt6Core.so.6+0x2dfb6e) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #2 nimbus::demo::runAll(nimbus::demo::Options const&, std::function<void (nimbus::demo::Evidence const&)>) /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:563 (nimbus-demonstration+0x2ad34) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #3 main /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/main.cpp:32 (nimbus-demonstration+0x14490) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+
+SUMMARY: ThreadSanitizer: data race (/home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/build-final-tsan/demonstration/nimbus-demonstration+0x415c7) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8) in std::__detail::_MakeUniq<nimbus::api::TcpApiClient>::__single_object std::make_unique<nimbus::api::TcpApiClient, unsigned short&, QByteArray const&, int>(unsigned short&, QByteArray const&, int&&)
+==================
+
+      Start 34: demonstration.scene-1
+34/44 Test #34: demonstration.scene-1 ............***Failed    0.25 sec
+==================
+WARNING: ThreadSanitizer: data race (pid=349669)
+  Read of size 2 at 0x7ffc44eb5628 by main thread:
+    #0 std::__detail::_MakeUniq<nimbus::api::TcpApiClient>::__single_object std::make_unique<nimbus::api::TcpApiClient, unsigned short&, QByteArray const&, int>(unsigned short&, QByteArray const&, int&&) <null> (nimbus-demonstration+0x415c7) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #1 call /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:173 (nimbus-demonstration+0x1b0e0) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #2 Fixture /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:133 (nimbus-demonstration+0x1a1a5) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #3 nimbus::demo::runScene(int, nimbus::demo::Options const&, std::function<void (nimbus::demo::Evidence const&)>) /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:536 (nimbus-demonstration+0x2a65f) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #4 main /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/main.cpp:38 (nimbus-demonstration+0x14640) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+
+  Previous write of size 2 at 0x7ffc44eb5628 by thread T1:
+    #0 operator() /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:129 (nimbus-demonstration+0x19e5e) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #1 operator() /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:149 (nimbus-demonstration+0x2bbc9) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #2 operator() /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:141 (nimbus-demonstration+0x313df) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #3 call_internal<void, QtPrivate::FunctorCall<QtPrivate::IndexesList<>, QtPrivate::List<>, void, nimbus::demo::(anonymous namespace)::Fixture::control<nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()> >(nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()>)::<lambda()> >::call(nimbus::demo::(anonymous namespace)::Fixture::control<nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()> >(nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()>)::<lambda()>&, void**)::<lambda()> > /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:65 (nimbus-demonstration+0x31e03) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #4 call /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:140 (nimbus-demonstration+0x31468) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #5 call<QtPrivate::List<>, void> /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:362 (nimbus-demonstration+0x30eb3) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #6 impl /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:572 (nimbus-demonstration+0x3013f) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #7 QObject::event(QEvent*) <null> (libQt6Core.so.6+0x1d5e16) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #8 <null> <null> (libQt6Core.so.6+0x2e1229) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+
+  Location is stack of main thread.
+
+  Location is global '<null>' at 0x000000000000 ([stack]+0x1f628)
+
+  Thread T1 'QThread' (tid=349671, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x568a6) (BuildId: 99ef88596cb10a8ccf307fe1a9070f66a44b1624)
+    #1 QThread::start(QThread::Priority) <null> (libQt6Core.so.6+0x2dfb6e) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #2 nimbus::demo::runScene(int, nimbus::demo::Options const&, std::function<void (nimbus::demo::Evidence const&)>) /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:536 (nimbus-demonstration+0x2a65f) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #3 main /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/main.cpp:38 (nimbus-demonstration+0x14640) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+
+SUMMARY: ThreadSanitizer: data race (/home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/build-final-tsan/demonstration/nimbus-demonstration+0x415c7) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8) in std::__detail::_MakeUniq<nimbus::api::TcpApiClient>::__single_object std::make_unique<nimbus::api::TcpApiClient, unsigned short&, QByteArray const&, int>(unsigned short&, QByteArray const&, int&&)
+==================
+
+      Start 35: demonstration.scene-2
+35/44 Test #35: demonstration.scene-2 ............***Failed    0.25 sec
+==================
+WARNING: ThreadSanitizer: data race (pid=349672)
+  Read of size 8 at 0x720800001930 by thread T1:
+    #0 operator() /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:149 (nimbus-demonstration+0x2bbba) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #1 operator() /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:141 (nimbus-demonstration+0x313df) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #2 call_internal<void, QtPrivate::FunctorCall<QtPrivate::IndexesList<>, QtPrivate::List<>, void, nimbus::demo::(anonymous namespace)::Fixture::control<nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()> >(nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()>)::<lambda()> >::call(nimbus::demo::(anonymous namespace)::Fixture::control<nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()> >(nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()>)::<lambda()>&, void**)::<lambda()> > /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:65 (nimbus-demonstration+0x31e03) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #3 call /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:140 (nimbus-demonstration+0x31468) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #4 call<QtPrivate::List<>, void> /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:362 (nimbus-demonstration+0x30eb3) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #5 impl /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:572 (nimbus-demonstration+0x3013f) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #6 QObject::event(QEvent*) <null> (libQt6Core.so.6+0x1d5e16) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #7 <null> <null> (libQt6Core.so.6+0x2e1229) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+
+  Previous write of size 8 at 0x720800001930 by main thread:
+    #0 operator new(unsigned long) ../../../../src/libsanitizer/tsan/tsan_new_delete.cpp:64 (libtsan.so.2+0x9c506) (BuildId: 99ef88596cb10a8ccf307fe1a9070f66a44b1624)
+    #1 invokeMethodCallableHelper<nimbus::demo::(anonymous namespace)::Fixture::control<nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()> >(nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()>)::<lambda()> > /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs.h:622 (nimbus-demonstration+0x2e851) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #2 invokeMethod<nimbus::demo::(anonymous namespace)::Fixture::control<nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()> >(nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()>)::<lambda()> > /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs.h:469 (nimbus-demonstration+0x2dce6) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #3 invokeMethod<nimbus::demo::(anonymous namespace)::Fixture::control<nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()> >(nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()>)::<lambda()> > /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs.h:483 (nimbus-demonstration+0x2d083) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #4 control<nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()> > /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:149 (nimbus-demonstration+0x2bcb8) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #5 Fixture /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:128 (nimbus-demonstration+0x1a10b) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #6 nimbus::demo::runScene(int, nimbus::demo::Options const&, std::function<void (nimbus::demo::Evidence const&)>) /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:536 (nimbus-demonstration+0x2a65f) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #7 main /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/main.cpp:38 (nimbus-demonstration+0x14640) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+
+  Location is heap block of size 32 at 0x720800001920 allocated by main thread:
+    #0 operator new(unsigned long) ../../../../src/libsanitizer/tsan/tsan_new_delete.cpp:64 (libtsan.so.2+0x9c506) (BuildId: 99ef88596cb10a8ccf307fe1a9070f66a44b1624)
+    #1 invokeMethodCallableHelper<nimbus::demo::(anonymous namespace)::Fixture::control<nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()> >(nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()>)::<lambda()> > /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs.h:622 (nimbus-demonstration+0x2e851) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #2 invokeMethod<nimbus::demo::(anonymous namespace)::Fixture::control<nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()> >(nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()>)::<lambda()> > /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs.h:469 (nimbus-demonstration+0x2dce6) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #3 invokeMethod<nimbus::demo::(anonymous namespace)::Fixture::control<nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()> >(nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()>)::<lambda()> > /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs.h:483 (nimbus-demonstration+0x2d083) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #4 control<nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()> > /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:149 (nimbus-demonstration+0x2bcb8) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #5 Fixture /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:128 (nimbus-demonstration+0x1a10b) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #6 nimbus::demo::runScene(int, nimbus::demo::Options const&, std::function<void (nimbus::demo::Evidence const&)>) /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:536 (nimbus-demonstration+0x2a65f) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #7 main /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/main.cpp:38 (nimbus-demonstration+0x14640) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+
+  Thread T1 'QThread' (tid=349674, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x568a6) (BuildId: 99ef88596cb10a8ccf307fe1a9070f66a44b1624)
+    #1 QThread::start(QThread::Priority) <null> (libQt6Core.so.6+0x2dfb6e) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #2 nimbus::demo::runScene(int, nimbus::demo::Options const&, std::function<void (nimbus::demo::Evidence const&)>) /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:536 (nimbus-demonstration+0x2a65f) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #3 main /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/main.cpp:38 (nimbus-demonstration+0x14640) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+
+SUMMARY: ThreadSanitizer: data race /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:149 in operator()
+==================
+
+      Start 36: demonstration.scene-3
+36/44 Test #36: demonstration.scene-3 ............***Failed    0.25 sec
+==================
+WARNING: ThreadSanitizer: data race (pid=349675)
+  Read of size 8 at 0x720800001910 by thread T1:
+    #0 operator() /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:149 (nimbus-demonstration+0x2bbba) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #1 operator() /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:141 (nimbus-demonstration+0x313df) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #2 call_internal<void, QtPrivate::FunctorCall<QtPrivate::IndexesList<>, QtPrivate::List<>, void, nimbus::demo::(anonymous namespace)::Fixture::control<nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()> >(nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()>)::<lambda()> >::call(nimbus::demo::(anonymous namespace)::Fixture::control<nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()> >(nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()>)::<lambda()>&, void**)::<lambda()> > /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:65 (nimbus-demonstration+0x31e03) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #3 call /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:140 (nimbus-demonstration+0x31468) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #4 call<QtPrivate::List<>, void> /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:362 (nimbus-demonstration+0x30eb3) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #5 impl /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:572 (nimbus-demonstration+0x3013f) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #6 QObject::event(QEvent*) <null> (libQt6Core.so.6+0x1d5e16) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #7 <null> <null> (libQt6Core.so.6+0x2e1229) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+
+  Previous write of size 8 at 0x720800001910 by main thread:
+    #0 operator new(unsigned long) ../../../../src/libsanitizer/tsan/tsan_new_delete.cpp:64 (libtsan.so.2+0x9c506) (BuildId: 99ef88596cb10a8ccf307fe1a9070f66a44b1624)
+    #1 invokeMethodCallableHelper<nimbus::demo::(anonymous namespace)::Fixture::control<nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()> >(nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()>)::<lambda()> > /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs.h:622 (nimbus-demonstration+0x2e851) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #2 invokeMethod<nimbus::demo::(anonymous namespace)::Fixture::control<nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()> >(nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()>)::<lambda()> > /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs.h:469 (nimbus-demonstration+0x2dce6) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #3 invokeMethod<nimbus::demo::(anonymous namespace)::Fixture::control<nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()> >(nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()>)::<lambda()> > /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs.h:483 (nimbus-demonstration+0x2d083) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #4 control<nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()> > /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:149 (nimbus-demonstration+0x2bcb8) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #5 Fixture /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:128 (nimbus-demonstration+0x1a10b) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #6 nimbus::demo::runScene(int, nimbus::demo::Options const&, std::function<void (nimbus::demo::Evidence const&)>) /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:536 (nimbus-demonstration+0x2a65f) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #7 main /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/main.cpp:38 (nimbus-demonstration+0x14640) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+
+  Location is heap block of size 32 at 0x720800001900 allocated by main thread:
+    #0 operator new(unsigned long) ../../../../src/libsanitizer/tsan/tsan_new_delete.cpp:64 (libtsan.so.2+0x9c506) (BuildId: 99ef88596cb10a8ccf307fe1a9070f66a44b1624)
+    #1 invokeMethodCallableHelper<nimbus::demo::(anonymous namespace)::Fixture::control<nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()> >(nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()>)::<lambda()> > /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs.h:622 (nimbus-demonstration+0x2e851) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #2 invokeMethod<nimbus::demo::(anonymous namespace)::Fixture::control<nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()> >(nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()>)::<lambda()> > /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs.h:469 (nimbus-demonstration+0x2dce6) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #3 invokeMethod<nimbus::demo::(anonymous namespace)::Fixture::control<nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()> >(nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()>)::<lambda()> > /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs.h:483 (nimbus-demonstration+0x2d083) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #4 control<nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()> > /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:149 (nimbus-demonstration+0x2bcb8) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #5 Fixture /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:128 (nimbus-demonstration+0x1a10b) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #6 nimbus::demo::runScene(int, nimbus::demo::Options const&, std::function<void (nimbus::demo::Evidence const&)>) /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:536 (nimbus-demonstration+0x2a65f) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #7 main /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/main.cpp:38 (nimbus-demonstration+0x14640) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+
+  Thread T1 'QThread' (tid=349677, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x568a6) (BuildId: 99ef88596cb10a8ccf307fe1a9070f66a44b1624)
+    #1 QThread::start(QThread::Priority) <null> (libQt6Core.so.6+0x2dfb6e) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #2 nimbus::demo::runScene(int, nimbus::demo::Options const&, std::function<void (nimbus::demo::Evidence const&)>) /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:536 (nimbus-demonstration+0x2a65f) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #3 main /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/main.cpp:38 (nimbus-demonstration+0x14640) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+
+SUMMARY: ThreadSanitizer: data race /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:149 in operator()
+==================
+
+      Start 37: demonstration.scene-4
+37/44 Test #37: demonstration.scene-4 ............***Failed    0.25 sec
+==================
+WARNING: ThreadSanitizer: data race (pid=349678)
+  Read of size 2 at 0x7ffe10a471b8 by main thread:
+    #0 std::__detail::_MakeUniq<nimbus::api::TcpApiClient>::__single_object std::make_unique<nimbus::api::TcpApiClient, unsigned short&, QByteArray const&, int>(unsigned short&, QByteArray const&, int&&) <null> (nimbus-demonstration+0x415c7) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #1 call /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:173 (nimbus-demonstration+0x1b0e0) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #2 Fixture /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:133 (nimbus-demonstration+0x1a1a5) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #3 nimbus::demo::runScene(int, nimbus::demo::Options const&, std::function<void (nimbus::demo::Evidence const&)>) /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:536 (nimbus-demonstration+0x2a65f) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #4 main /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/main.cpp:38 (nimbus-demonstration+0x14640) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+
+  Previous write of size 2 at 0x7ffe10a471b8 by thread T1:
+    #0 operator() /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:129 (nimbus-demonstration+0x19e5e) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #1 operator() /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:149 (nimbus-demonstration+0x2bbc9) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #2 operator() /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:141 (nimbus-demonstration+0x313df) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #3 call_internal<void, QtPrivate::FunctorCall<QtPrivate::IndexesList<>, QtPrivate::List<>, void, nimbus::demo::(anonymous namespace)::Fixture::control<nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()> >(nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()>)::<lambda()> >::call(nimbus::demo::(anonymous namespace)::Fixture::control<nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()> >(nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()>)::<lambda()>&, void**)::<lambda()> > /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:65 (nimbus-demonstration+0x31e03) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #4 call /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:140 (nimbus-demonstration+0x31468) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #5 call<QtPrivate::List<>, void> /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:362 (nimbus-demonstration+0x30eb3) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #6 impl /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:572 (nimbus-demonstration+0x3013f) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #7 QObject::event(QEvent*) <null> (libQt6Core.so.6+0x1d5e16) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #8 <null> <null> (libQt6Core.so.6+0x2e1229) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+
+  Location is stack of main thread.
+
+  Location is global '<null>' at 0x000000000000 ([stack]+0x1f1b8)
+
+  Thread T1 'QThread' (tid=349680, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x568a6) (BuildId: 99ef88596cb10a8ccf307fe1a9070f66a44b1624)
+    #1 QThread::start(QThread::Priority) <null> (libQt6Core.so.6+0x2dfb6e) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #2 nimbus::demo::runScene(int, nimbus::demo::Options const&, std::function<void (nimbus::demo::Evidence const&)>) /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:536 (nimbus-demonstration+0x2a65f) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #3 main /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/main.cpp:38 (nimbus-demonstration+0x14640) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+
+SUMMARY: ThreadSanitizer: data race (/home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/build-final-tsan/demonstration/nimbus-demonstration+0x415c7) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8) in std::__detail::_MakeUniq<nimbus::api::TcpApiClient>::__single_object std::make_unique<nimbus::api::TcpApiClient, unsigned short&, QByteArray const&, int>(unsigned short&, QByteArray const&, int&&)
+==================
+
+      Start 38: demonstration.scene-5
+38/44 Test #38: demonstration.scene-5 ............***Failed    0.25 sec
+==================
+WARNING: ThreadSanitizer: data race (pid=349681)
+  Read of size 2 at 0x7ffe3064ffc8 by main thread:
+    #0 std::__detail::_MakeUniq<nimbus::api::TcpApiClient>::__single_object std::make_unique<nimbus::api::TcpApiClient, unsigned short&, QByteArray const&, int>(unsigned short&, QByteArray const&, int&&) <null> (nimbus-demonstration+0x415c7) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #1 call /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:173 (nimbus-demonstration+0x1b0e0) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #2 Fixture /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:133 (nimbus-demonstration+0x1a1a5) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #3 nimbus::demo::runScene(int, nimbus::demo::Options const&, std::function<void (nimbus::demo::Evidence const&)>) /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:536 (nimbus-demonstration+0x2a65f) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #4 main /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/main.cpp:38 (nimbus-demonstration+0x14640) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+
+  Previous write of size 2 at 0x7ffe3064ffc8 by thread T1:
+    #0 operator() /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:129 (nimbus-demonstration+0x19e5e) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #1 operator() /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:149 (nimbus-demonstration+0x2bbc9) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #2 operator() /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:141 (nimbus-demonstration+0x313df) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #3 call_internal<void, QtPrivate::FunctorCall<QtPrivate::IndexesList<>, QtPrivate::List<>, void, nimbus::demo::(anonymous namespace)::Fixture::control<nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()> >(nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()>)::<lambda()> >::call(nimbus::demo::(anonymous namespace)::Fixture::control<nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()> >(nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()>)::<lambda()>&, void**)::<lambda()> > /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:65 (nimbus-demonstration+0x31e03) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #4 call /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:140 (nimbus-demonstration+0x31468) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #5 call<QtPrivate::List<>, void> /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:362 (nimbus-demonstration+0x30eb3) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #6 impl /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:572 (nimbus-demonstration+0x3013f) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #7 QObject::event(QEvent*) <null> (libQt6Core.so.6+0x1d5e16) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #8 <null> <null> (libQt6Core.so.6+0x2e1229) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+
+  Location is stack of main thread.
+
+  Location is global '<null>' at 0x000000000000 ([stack]+0x1efc8)
+
+  Thread T1 'QThread' (tid=349683, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x568a6) (BuildId: 99ef88596cb10a8ccf307fe1a9070f66a44b1624)
+    #1 QThread::start(QThread::Priority) <null> (libQt6Core.so.6+0x2dfb6e) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #2 nimbus::demo::runScene(int, nimbus::demo::Options const&, std::function<void (nimbus::demo::Evidence const&)>) /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:536 (nimbus-demonstration+0x2a65f) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #3 main /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/main.cpp:38 (nimbus-demonstration+0x14640) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+
+SUMMARY: ThreadSanitizer: data race (/home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/build-final-tsan/demonstration/nimbus-demonstration+0x415c7) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8) in std::__detail::_MakeUniq<nimbus::api::TcpApiClient>::__single_object std::make_unique<nimbus::api::TcpApiClient, unsigned short&, QByteArray const&, int>(unsigned short&, QByteArray const&, int&&)
+==================
+
+      Start 39: demonstration.scene-6
+39/44 Test #39: demonstration.scene-6 ............***Failed    0.25 sec
+==================
+WARNING: ThreadSanitizer: data race (pid=349684)
+  Read of size 2 at 0x7ffd76c0f148 by main thread:
+    #0 std::__detail::_MakeUniq<nimbus::api::TcpApiClient>::__single_object std::make_unique<nimbus::api::TcpApiClient, unsigned short&, QByteArray const&, int>(unsigned short&, QByteArray const&, int&&) <null> (nimbus-demonstration+0x415c7) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #1 call /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:173 (nimbus-demonstration+0x1b0e0) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #2 Fixture /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:133 (nimbus-demonstration+0x1a1a5) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #3 nimbus::demo::runScene(int, nimbus::demo::Options const&, std::function<void (nimbus::demo::Evidence const&)>) /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:536 (nimbus-demonstration+0x2a65f) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #4 main /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/main.cpp:38 (nimbus-demonstration+0x14640) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+
+  Previous write of size 2 at 0x7ffd76c0f148 by thread T1:
+    #0 operator() /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:129 (nimbus-demonstration+0x19e5e) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #1 operator() /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:149 (nimbus-demonstration+0x2bbc9) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #2 operator() /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:141 (nimbus-demonstration+0x313df) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #3 call_internal<void, QtPrivate::FunctorCall<QtPrivate::IndexesList<>, QtPrivate::List<>, void, nimbus::demo::(anonymous namespace)::Fixture::control<nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()> >(nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()>)::<lambda()> >::call(nimbus::demo::(anonymous namespace)::Fixture::control<nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()> >(nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()>)::<lambda()>&, void**)::<lambda()> > /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:65 (nimbus-demonstration+0x31e03) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #4 call /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:140 (nimbus-demonstration+0x31468) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #5 call<QtPrivate::List<>, void> /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:362 (nimbus-demonstration+0x30eb3) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #6 impl /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:572 (nimbus-demonstration+0x3013f) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #7 QObject::event(QEvent*) <null> (libQt6Core.so.6+0x1d5e16) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #8 <null> <null> (libQt6Core.so.6+0x2e1229) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+
+  Location is stack of main thread.
+
+  Location is global '<null>' at 0x000000000000 ([stack]+0x1f148)
+
+  Thread T1 'QThread' (tid=349686, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x568a6) (BuildId: 99ef88596cb10a8ccf307fe1a9070f66a44b1624)
+    #1 QThread::start(QThread::Priority) <null> (libQt6Core.so.6+0x2dfb6e) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #2 nimbus::demo::runScene(int, nimbus::demo::Options const&, std::function<void (nimbus::demo::Evidence const&)>) /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:536 (nimbus-demonstration+0x2a65f) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #3 main /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/main.cpp:38 (nimbus-demonstration+0x14640) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+
+SUMMARY: ThreadSanitizer: data race (/home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/build-final-tsan/demonstration/nimbus-demonstration+0x415c7) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8) in std::__detail::_MakeUniq<nimbus::api::TcpApiClient>::__single_object std::make_unique<nimbus::api::TcpApiClient, unsigned short&, QByteArray const&, int>(unsigned short&, QByteArray const&, int&&)
+==================
+
+      Start 40: demonstration.scene-7
+40/44 Test #40: demonstration.scene-7 ............***Failed    0.25 sec
+==================
+WARNING: ThreadSanitizer: data race (pid=349687)
+  Read of size 2 at 0x7ffc8cd83bb8 by main thread:
+    #0 std::__detail::_MakeUniq<nimbus::api::TcpApiClient>::__single_object std::make_unique<nimbus::api::TcpApiClient, unsigned short&, QByteArray const&, int>(unsigned short&, QByteArray const&, int&&) <null> (nimbus-demonstration+0x415c7) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #1 call /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:173 (nimbus-demonstration+0x1b0e0) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #2 Fixture /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:133 (nimbus-demonstration+0x1a1a5) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #3 nimbus::demo::runScene(int, nimbus::demo::Options const&, std::function<void (nimbus::demo::Evidence const&)>) /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:536 (nimbus-demonstration+0x2a65f) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #4 main /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/main.cpp:38 (nimbus-demonstration+0x14640) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+
+  Previous write of size 2 at 0x7ffc8cd83bb8 by thread T1:
+    #0 operator() /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:129 (nimbus-demonstration+0x19e5e) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #1 operator() /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:149 (nimbus-demonstration+0x2bbc9) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #2 operator() /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:141 (nimbus-demonstration+0x313df) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #3 call_internal<void, QtPrivate::FunctorCall<QtPrivate::IndexesList<>, QtPrivate::List<>, void, nimbus::demo::(anonymous namespace)::Fixture::control<nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()> >(nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()>)::<lambda()> >::call(nimbus::demo::(anonymous namespace)::Fixture::control<nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()> >(nimbus::demo::(anonymous namespace)::Fixture::Fixture(uint64_t, nimbus::demo::SceneReport&, nimbus::demo::Callback)::<lambda()>)::<lambda()>&, void**)::<lambda()> > /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:65 (nimbus-demonstration+0x31e03) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #4 call /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:140 (nimbus-demonstration+0x31468) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #5 call<QtPrivate::List<>, void> /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:362 (nimbus-demonstration+0x30eb3) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #6 impl /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:572 (nimbus-demonstration+0x3013f) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #7 QObject::event(QEvent*) <null> (libQt6Core.so.6+0x1d5e16) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #8 <null> <null> (libQt6Core.so.6+0x2e1229) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+
+  Location is stack of main thread.
+
+  Location is global '<null>' at 0x000000000000 ([stack]+0x1ebb8)
+
+  Thread T1 'QThread' (tid=349689, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x568a6) (BuildId: 99ef88596cb10a8ccf307fe1a9070f66a44b1624)
+    #1 QThread::start(QThread::Priority) <null> (libQt6Core.so.6+0x2dfb6e) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #2 nimbus::demo::runScene(int, nimbus::demo::Options const&, std::function<void (nimbus::demo::Evidence const&)>) /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/Runner.cpp:536 (nimbus-demonstration+0x2a65f) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+    #3 main /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/demonstration/src/main.cpp:38 (nimbus-demonstration+0x14640) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8)
+
+SUMMARY: ThreadSanitizer: data race (/home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/build-final-tsan/demonstration/nimbus-demonstration+0x415c7) (BuildId: 11867c3031f04835e842e6d879bd656d47c7b7e8) in std::__detail::_MakeUniq<nimbus::api::TcpApiClient>::__single_object std::make_unique<nimbus::api::TcpApiClient, unsigned short&, QByteArray const&, int>(unsigned short&, QByteArray const&, int&&)
+==================
+
+      Start 41: console.preview
+41/44 Test #41: console.preview ..................***Failed    0.19 sec
+********* Start testing of ConsolePreviewTest *********
+Config: Using QtTest library 6.8.2, Qt 6.8.2 (x86_64-little_endian-lp64 shared (dynamic) release build; by GCC 14.2.0), parrot 7.5
+PASS   : ConsolePreviewTest::initTestCase()
+==================
+WARNING: ThreadSanitizer: data race (pid=349690)
+  Write of size 8 at 0x720800009460 by thread T2:
+    #0 operator delete(void*, unsigned long) ../../../../src/libsanitizer/tsan/tsan_new_delete.cpp:150 (libtsan.so.2+0x9be2b) (BuildId: 99ef88596cb10a8ccf307fe1a9070f66a44b1624)
+    #1 <null> <null> (libQt6Gui.so.6+0x610599) (BuildId: 4a8c0dd44716754777613796c3caa9f5132a2107)
+
+  Previous write of size 8 at 0x720800009460 by main thread:
+    #0 operator new(unsigned long) ../../../../src/libsanitizer/tsan/tsan_new_delete.cpp:64 (libtsan.so.2+0x9c506) (BuildId: 99ef88596cb10a8ccf307fe1a9070f66a44b1624)
+    #1 <null> <null> (libQt6Gui.so.6+0x60c45c) (BuildId: 4a8c0dd44716754777613796c3caa9f5132a2107)
+    #2 nimbus::console::MainWindow::MainWindow(QByteArray, QByteArray, QWidget*, unsigned short) /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/nimbus-console/src/MainWindow.cpp:87 (test-console+0x3a35f) (BuildId: c5c866c7aab557da104239e56bf908fea6ae017e)
+    #3 ConsolePreviewTest::overviewStatesAreHonest() <null> (test-console+0x30d9e) (BuildId: c5c866c7aab557da104239e56bf908fea6ae017e)
+    #4 ConsolePreviewTest::qt_static_metacall(QObject*, QMetaObject::Call, int, void**) /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/build-final-tsan/nimbus-console/test-console_autogen/include/test_console.moc:104 (test-console+0x2f064) (BuildId: c5c866c7aab557da104239e56bf908fea6ae017e)
+    #5 QMetaMethodInvoker::invokeImpl(QMetaMethod, void*, Qt::ConnectionType, long long, void const* const*, char const* const*, QtPrivate::QMetaTypeInterface const* const*) <null> (libQt6Core.so.6+0x1a5aed) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #6 <null> <null> (libc.so.6+0x29ca7) (BuildId: 93f70d1a8ae34f8e63c223f1500327fbd717f871)
+
+  Thread T2 'Thread (pooled)' (tid=349693, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x568a6) (BuildId: 99ef88596cb10a8ccf307fe1a9070f66a44b1624)
+    #1 QThread::start(QThread::Priority) <null> (libQt6Core.so.6+0x2dfb6e) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #2 nimbus::console::MainWindow::MainWindow(QByteArray, QByteArray, QWidget*, unsigned short) /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/nimbus-console/src/MainWindow.cpp:87 (test-console+0x3a35f) (BuildId: c5c866c7aab557da104239e56bf908fea6ae017e)
+    #3 ConsolePreviewTest::overviewStatesAreHonest() <null> (test-console+0x30d9e) (BuildId: c5c866c7aab557da104239e56bf908fea6ae017e)
+    #4 ConsolePreviewTest::qt_static_metacall(QObject*, QMetaObject::Call, int, void**) /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/build-final-tsan/nimbus-console/test-console_autogen/include/test_console.moc:104 (test-console+0x2f064) (BuildId: c5c866c7aab557da104239e56bf908fea6ae017e)
+    #5 QMetaMethodInvoker::invokeImpl(QMetaMethod, void*, Qt::ConnectionType, long long, void const* const*, char const* const*, QtPrivate::QMetaTypeInterface const* const*) <null> (libQt6Core.so.6+0x1a5aed) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #6 <null> <null> (libc.so.6+0x29ca7) (BuildId: 93f70d1a8ae34f8e63c223f1500327fbd717f871)
+
+SUMMARY: ThreadSanitizer: data race ../../../../src/libsanitizer/tsan/tsan_new_delete.cpp:150 in operator delete(void*, unsigned long)
+==================
+
+      Start 42: console.workflows
+42/44 Test #42: console.workflows ................***Failed    0.25 sec
+********* Start testing of ConsoleWorkflowsTest *********
+Config: Using QtTest library 6.8.2, Qt 6.8.2 (x86_64-little_endian-lp64 shared (dynamic) release build; by GCC 14.2.0), parrot 7.5
+PASS   : ConsoleWorkflowsTest::initTestCase()
+==================
+WARNING: ThreadSanitizer: data race (pid=349697)
+  Read of size 2 at 0x7ffdd19d3188 by main thread:
+    #0 ConsoleWorkflowsTest::loginAndDashboard() <null> (test-console-workflows+0x3b58a) (BuildId: 5379b33972333d1657de7349d11aa0cd5d264d45)
+    #1 ConsoleWorkflowsTest::qt_static_metacall(QObject*, QMetaObject::Call, int, void**) /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/build-final-tsan/nimbus-console/test-console-workflows_autogen/include/test_workflows.moc:126 (test-console-workflows+0x32881) (BuildId: 5379b33972333d1657de7349d11aa0cd5d264d45)
+    #2 QMetaMethodInvoker::invokeImpl(QMetaMethod, void*, Qt::ConnectionType, long long, void const* const*, char const* const*, QtPrivate::QMetaTypeInterface const* const*) <null> (libQt6Core.so.6+0x1a5aed) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #3 <null> <null> (libc.so.6+0x29ca7) (BuildId: 93f70d1a8ae34f8e63c223f1500327fbd717f871)
+
+  Previous write of size 2 at 0x7ffdd19d3188 by thread T2:
+    #0 operator() /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/nimbus-console/tests/test_workflows.cpp:134 (test-console-workflows+0x324f0) (BuildId: 5379b33972333d1657de7349d11aa0cd5d264d45)
+    #1 operator() /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:141 (test-console-workflows+0x350ef) (BuildId: 5379b33972333d1657de7349d11aa0cd5d264d45)
+    #2 call_internal<void, QtPrivate::FunctorCall<QtPrivate::IndexesList<>, QtPrivate::List<>, void, (anonymous namespace)::Fixture::Fixture()::<lambda()> >::call((anonymous namespace)::Fixture::Fixture()::<lambda()>&, void**)::<lambda()> > /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:65 (test-console-workflows+0x3521d) (BuildId: 5379b33972333d1657de7349d11aa0cd5d264d45)
+    #3 call /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:140 (test-console-workflows+0x35178) (BuildId: 5379b33972333d1657de7349d11aa0cd5d264d45)
+    #4 call<QtPrivate::List<>, void> /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:362 (test-console-workflows+0x34e7d) (BuildId: 5379b33972333d1657de7349d11aa0cd5d264d45)
+    #5 impl /usr/include/x86_64-linux-gnu/qt6/QtCore/qobjectdefs_impl.h:572 (test-console-workflows+0x3498d) (BuildId: 5379b33972333d1657de7349d11aa0cd5d264d45)
+    #6 QObject::event(QEvent*) <null> (libQt6Core.so.6+0x1d5e16) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #7 <null> <null> (libQt6Core.so.6+0x2e1229) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+
+  Location is stack of main thread.
+
+  Location is global '<null>' at 0x000000000000 ([stack]+0x1e188)
+
+  Thread T2 'QThread' (tid=349700, running) created by main thread at:
+    #0 pthread_create ../../../../src/libsanitizer/tsan/tsan_interceptors_posix.cpp:1022 (libtsan.so.2+0x568a6) (BuildId: 99ef88596cb10a8ccf307fe1a9070f66a44b1624)
+    #1 QThread::start(QThread::Priority) <null> (libQt6Core.so.6+0x2dfb6e) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #2 ConsoleWorkflowsTest::loginAndDashboard() <null> (test-console-workflows+0x3b577) (BuildId: 5379b33972333d1657de7349d11aa0cd5d264d45)
+    #3 ConsoleWorkflowsTest::qt_static_metacall(QObject*, QMetaObject::Call, int, void**) /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/build-final-tsan/nimbus-console/test-console-workflows_autogen/include/test_workflows.moc:126 (test-console-workflows+0x32881) (BuildId: 5379b33972333d1657de7349d11aa0cd5d264d45)
+    #4 QMetaMethodInvoker::invokeImpl(QMetaMethod, void*, Qt::ConnectionType, long long, void const* const*, char const* const*, QtPrivate::QMetaTypeInterface const* const*) <null> (libQt6Core.so.6+0x1a5aed) (BuildId: 94d9d631bd658383e9aa6c5526e73c2470b61dd1)
+    #5 <null> <null> (libc.so.6+0x29ca7) (BuildId: 93f70d1a8ae34f8e63c223f1500327fbd717f871)
+
+SUMMARY: ThreadSanitizer: data race (/home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/build-final-tsan/nimbus-console/test-console-workflows+0x3b58a) (BuildId: 5379b33972333d1657de7349d11aa0cd5d264d45) in ConsoleWorkflowsTest::loginAndDashboard()
+==================
+
+      Start 43: chacal.scenarios
+43/44 Test #43: chacal.scenarios .................   Passed    0.05 sec
+      Start 44: integration.smoke
+44/44 Test #44: integration.smoke ................   Passed    0.05 sec
+
+70% tests passed, 13 tests failed out of 44
+
+Total Test time (real) = 114.17 sec
+
+The following tests FAILED:
+	 27 - api.tcp (Failed)
+	 29 - api.real_tcp (Failed)
+	 30 - api.console_api (Failed)
+	 33 - demonstration.all (Failed)
+	 34 - demonstration.scene-1 (Failed)
+	 35 - demonstration.scene-2 (Failed)
+	 36 - demonstration.scene-3 (Failed)
+	 37 - demonstration.scene-4 (Failed)
+	 38 - demonstration.scene-5 (Failed)
+	 39 - demonstration.scene-6 (Failed)
+	 40 - demonstration.scene-7 (Failed)
+	 41 - console.preview (Failed)
+	 42 - console.workflows (Failed)
+Errors while running CTest

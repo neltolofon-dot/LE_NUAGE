@@ -44,6 +44,33 @@ private slots:
         QVERIFY(a!=signedBytes(e));
         QCOMPARE(randomNonce().size(),64);
     }
+    void responseMemberBudget() {
+        Json::Array rows;
+        for(int row=0;row<200;++row) {
+            Json::Object fields;
+            for(int field=0;field<10;++field) fields.emplace(QByteArray::number(field),row);
+            rows.emplace_back(fields);
+        }
+        const auto wire=canonical(Json::Object{{"status",200},{"code",0},{"body",rows},{"requestId","public"}});
+        QVERIFY(wire.size()<MaxFrame);
+        Json parsed;
+        QVERIFY(!parse(wire,parsed));
+        QVERIFY(parseResponse(wire,parsed));
+        QCOMPARE(canonical(parsed),wire);
+        Json::Object request;
+        for(int i=0;i<129;++i) request.emplace(QByteArray::number(i),0);
+        QVERIFY(!parse(canonical(request),parsed));
+        Json::Array overBudget;
+        for(int row=0;row<129;++row) {
+            Json::Object fields;
+            for(int field=0;field<128;++field) fields.emplace(QByteArray::number(field),0);
+            overBudget.emplace_back(fields);
+        }
+        QVERIFY(!parseResponse(canonical(overBudget),parsed));
+        QVERIFY(!parseResponse(QByteArray(17,'[')+"0"+QByteArray(17,']'),parsed));
+        QVERIFY(!parseResponse("\""+QByteArray(65537,'x')+"\"",parsed));
+        QVERIFY(!parseResponse("["+QByteArray("0,").repeated(256)+"0]",parsed));
+    }
 };
 QTEST_GUILESS_MAIN(ProtocolTest)
 #include "test_protocol.moc"

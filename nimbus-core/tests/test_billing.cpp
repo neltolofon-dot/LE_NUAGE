@@ -1,6 +1,7 @@
 #include <QtTest/QTest>
 
 #include <QTemporaryDir>
+#include <QSqlQuery>
 
 #include "nimbus/contracts/Contracts.hpp"
 #include "nimbus/core/billing/Metering.hpp"
@@ -11,10 +12,122 @@ using namespace nimbus::core::billing;
 class TestBilling : public QObject {
     Q_OBJECT
 private slots:
+    void maximumAndCumulativeOverflow() {
+        QTemporaryDir dir;
+        ManualSimClock clock(100);
+        Meter meter(dir.filePath("billing.sqlite"), clock);
+        BillingEngine billing(dir.filePath("billing.sqlite"), meter);
+        SeededIdGenerator ids(101);
+        UsageEvent event;
+        event.tenant = makeId<TenantId>(ids);
+        event.resource = makeId<ResourceId>(ids);
+        event.periodEnd = 100;
+        const auto maximum = std::numeric_limits<std::int64_t>::max();
+        event.cpuSeconds = maximum;
+        event.storageMiBSeconds = maximum;
+        event.trafficMiB = maximum;
+        meter.record(event);
+        const Money subtotal = (maximum / 60) * 8 - 180 +
+                               (maximum / 3600) * 3 - 1 +
+                               (maximum / 10) * 2 - 10;
+        const auto verified = billing.independentRecompute(event.tenant, 0, 100);
+        QVERIFY(verified);
+        QCOMPARE(verified.value(), subtotal + subtotal / 5);
+        const auto billed = billing.invoice(event.tenant, 0, 100);
+        QVERIFY(billed);
+        QCOMPARE(billed.value().total, verified.value());
+        for (int dimension = 0; dimension < 3; ++dimension) {
+            auto extra = event;
+            extra.cpuSeconds = dimension == 0 ? 1 : 0;
+            extra.storageMiBSeconds = dimension == 1 ? 1 : 0;
+            extra.trafficMiB = dimension == 2 ? 1 : 0;
+            // Different tenants isolate each accumulated overflow dimension.
+            extra.tenant = makeId<TenantId>(ids);
+            auto initial = event;
+            initial.tenant = extra.tenant;
+            meter.record(initial);
+            meter.record(extra);
+            QCOMPARE(billing.independentRecompute(extra.tenant, 0, 100).code(), ErrorCode::QuotaExceeded);
+            QCOMPARE(billing.invoice(extra.tenant, 0, 100).code(), ErrorCode::QuotaExceeded);
+        }
+        QCOMPARE(billing.independentRecompute(event.tenant, 1, 100).code(), ErrorCode::ValidationFailed);
+        QCOMPARE(billing.independentRecompute(event.tenant, 0, 366LL*24*3600*1000+1).code(),
+                 ErrorCode::InvalidArgument);
+    }
+
+    void tierBoundariesAndAggregateRounding() {
+        QTemporaryDir dir;
+        ManualSimClock clock(100);
+        Meter meter(dir.filePath("billing.sqlite"), clock);
+        BillingEngine billing(dir.filePath("billing.sqlite"), meter);
+        SeededIdGenerator ids(102);
+        for (const auto delta : {-1, 0, 1, 59, 60}) {
+            UsageEvent event;
+            event.tenant = makeId<TenantId>(ids);
+            event.resource = makeId<ResourceId>(ids);
+            event.periodEnd = 100;
+            // Split into individually truncated fragments: round only after sum.
+            event.cpuSeconds = 1;
+            event.storageMiBSeconds = 1;
+            event.trafficMiB = 1;
+            meter.record(event);
+            event.cpuSeconds = 3599 + delta;
+            event.storageMiBSeconds = 3599 + delta;
+            event.trafficMiB = 99 + delta;
+            meter.record(event);
+            const Money cpu = delta < 0 ? 295 : (delta < 60 ? 300 : 308);
+            const Money storage = delta < 0 ? 0 : 2;
+            const Money traffic = delta < 0 ? 9 : 10 + 2 * (delta / 10);
+            const Money subtotal = cpu + storage + traffic;
+            const auto verified = billing.independentRecompute(event.tenant, 0, 100);
+            QVERIFY(verified);
+            QCOMPARE(verified.value(), subtotal + subtotal / 5);
+            QCOMPARE(billing.invoice(event.tenant, 0, 100).value().total, verified.value());
+        }
+    }
+
+    void verifierDoesNotNeedInvoiceTablesAndQuotaCorruptionFailsClosed() {
+        QTemporaryDir dir;
+        ManualSimClock clock(100);
+        const auto path = dir.filePath("billing.sqlite");
+        Meter meter(path, clock);
+        BillingEngine billing(path, meter);
+        SeededIdGenerator ids(103);
+        const auto tenant = makeId<TenantId>(ids);
+        const auto connection = QStringLiteral("billing-corruption-test");
+        {
+            auto db = QSqlDatabase::addDatabase("QSQLITE", connection);
+            db.setDatabaseName(path);
+            QVERIFY(db.open());
+            QSqlQuery query(db);
+            QVERIFY(query.exec("DROP TABLE invoice_lines"));
+            QVERIFY(query.exec("DROP TABLE invoices"));
+            QCOMPARE(billing.independentRecompute(tenant, 0, 100).value(), Money{0});
+            const QStringList corruptions = {
+                "max_cpu_milli='invalid'", "max_ram_mib=1.5", "max_storage_mib=-1",
+                "max_vms=2147483648", "max_networks=-2147483649",
+                "soft_spend=2,hard_spend=1"
+            };
+            for (const auto& corruption : corruptions) {
+                billing.setQuota(tenant, Quota{});
+                QVERIFY(query.prepare("UPDATE quotas SET " + corruption + " WHERE tenant_id=?"));
+                query.addBindValue(QString::fromStdString(tenant.toString()));
+                QVERIFY(query.exec());
+                QCOMPARE(billing.getQuota(tenant).code(), ErrorCode::StorageFailure);
+                QCOMPARE(billing.checkUsageQuota(tenant, QuotaUsage{}).code(), ErrorCode::StorageFailure);
+            }
+        }
+        QSqlDatabase::removeDatabase(connection);
+    }
+
     void tieredIntegerAmounts() {
         QCOMPARE(tieredAmount(60, 60, 5, 8), Money{300});
         QCOMPARE(tieredAmount(61, 60, 5, 8), Money{308});
         QCOMPARE(tieredAmount(0, 60, 5, 8), Money{0});
+        QCOMPARE(tieredAmount(1, 1, std::numeric_limits<Money>::max(), 1),
+                 std::numeric_limits<Money>::max());
+        QVERIFY_EXCEPTION_THROWN(
+            (void)tieredAmount(2, 1, std::numeric_limits<Money>::max(), 1), NimbusException);
     }
 
     void invoiceIsExactAndIndependentlyVerified() {
@@ -79,15 +192,58 @@ private slots:
         quota.maxCpuMilli = 4000; quota.maxRamMiB = 8192; quota.maxStorageMiB = 1000;
         quota.softSpendLimit = 100; quota.hardSpendLimit = 500;
         billing.setQuota(tenant, quota);
+        const auto storedQuota = billing.getQuota(tenant);
+        QVERIFY(storedQuota);
+        QCOMPARE(storedQuota.value().maxCpuMilli, quota.maxCpuMilli);
+        QCOMPARE(storedQuota.value().hardSpendLimit, quota.hardSpendLimit);
+        const auto foreignTenant = makeId<TenantId>(ids);
+        QVERIFY(billing.getQuota(foreignTenant));
+        QCOMPARE(billing.getQuota(foreignTenant).value().maxCpuMilli, std::int64_t{0});
         QCOMPARE(billing.checkQuota(tenant, Capacity{2000, 1024, 10}).value().kind,
                  QuotaDecisionKind::Within);
         QCOMPARE(billing.checkQuota(tenant, Capacity{5000, 1024, 10}).value().kind,
                  QuotaDecisionKind::HardLimit);
         QCOMPARE(billing.checkQuota(tenant, Capacity{1000, 1024, 60}).value().kind,
-                 QuotaDecisionKind::SoftLimit);
+                 QuotaDecisionKind::Within); // storage is not fictitious spend
         QCOMPARE(billing.checkQuota(tenant, Capacity{1000, 1024, 300}).value().kind,
-                 QuotaDecisionKind::HardLimit);
+                 QuotaDecisionKind::Within);
+        QuotaUsage projected;
+        projected.spent = 101;
+        QCOMPARE(billing.checkUsageQuota(tenant, projected).value().kind, QuotaDecisionKind::SoftLimit);
+        projected.spent = 501;
+        QCOMPARE(billing.checkUsageQuota(tenant, projected).value().kind, QuotaDecisionKind::HardLimit);
+        quota.maxVms = 2; quota.maxNetworks = 1;
+        billing.setQuota(tenant, quota);
+        projected = {}; projected.vms = 3;
+        QCOMPARE(billing.checkUsageQuota(tenant, projected).value().kind, QuotaDecisionKind::HardLimit);
+        projected = {}; projected.networks = 2;
+        QCOMPARE(billing.checkUsageQuota(tenant, projected).value().kind, QuotaDecisionKind::HardLimit);
         QVERIFY(!billing.checkQuota(tenant, Capacity{-1, 0, 0}));
+    }
+
+    void durableIntervalDeduplication() {
+        QTemporaryDir dir;
+        ManualSimClock clock(100);
+        SeededIdGenerator ids(14);
+        UsageEvent event;
+        event.tenant=makeId<TenantId>(ids); event.resource=makeId<ResourceId>(ids);
+        event.periodStart=0; event.periodEnd=100; event.cpuSeconds=1;
+        {
+            Meter meter(dir.filePath("billing.sqlite"),clock);
+            QVERIFY(meter.recordOnce("interval-1",event));
+            QVERIFY(meter.recordOnce("interval-1",event));
+        }
+        Meter meter(dir.filePath("billing.sqlite"),clock);
+        QVERIFY(meter.recordOnce("interval-1",event));
+        QCOMPARE(meter.events(event.tenant,0,100).size(),std::size_t{1});
+        BillingEngine billing(dir.filePath("billing.sqlite"),meter);
+        QCOMPARE(billing.invoice(event.tenant,1,100).code(),ErrorCode::ValidationFailed);
+        QVERIFY(billing.usageEvents(event.tenant,0,100));
+        QCOMPARE(billing.usageEvents(event.tenant,0,100).value().size(),std::size_t{1});
+        QCOMPARE(billing.usageEvents(event.tenant,1,100).code(),ErrorCode::ValidationFailed);
+        QCOMPARE(billing.usageEvents(event.tenant,100,0).code(),ErrorCode::InvalidArgument);
+        ++event.cpuSeconds;
+        QCOMPARE(meter.recordOnce("interval-1",event).code(),ErrorCode::Conflict);
     }
 
     void persistenceAndOverflow() {
@@ -107,8 +263,8 @@ private slots:
         QCOMPARE(again.events(tenant, 0, 10).size(), std::size_t{1});
         BillingEngine billing(dir.path() + "/billing.sqlite", again);
         QVERIFY(!billing.invoice(tenant, 0, 366LL * 24 * 3600 * 1000 + 1));
-        QCOMPARE(tieredAmount(std::numeric_limits<std::int64_t>::max(), 60, 5, 8),
-                 std::numeric_limits<Money>::max());
+        QVERIFY_EXCEPTION_THROWN(
+            (void)tieredAmount(std::numeric_limits<std::int64_t>::max(), 60, 5, 8), NimbusException);
     }
 };
 

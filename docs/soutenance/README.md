@@ -1,5 +1,7 @@
 # Dossier technique de soutenance — Nimbus
 
+> **État historique — contribution Steve.** Les résultats et limites de ce document décrivent la branche Windows avant intégration. Pour l'état courant de Nimbus (sept parcours intégrés, validation et blocage S10), consulter la [validation finale](../FINAL-VALIDATION.md) et [la démonstration intégrée](../DEMONSTRATION.md). Les tests Windows de cette version fusionnée restent à rejouer.
+
 Ce dossier décrit **uniquement ce qui existe dans le code** de la branche
 `feat/quality-assurance` (issue de `feat/security-console`, commit de socle
 `8d670be6e129fa401748e1cf2cfb093da38b66a4`). Il ne remplace ni

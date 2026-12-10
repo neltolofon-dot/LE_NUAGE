@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="440" height="280" viewBox="0 0 440 280" fill="none">
+<defs>
+<linearGradient id="cloud" x1="120" y1="70" x2="330" y2="210" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FFFFFF" stop-opacity="0.24"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0.08"/>
+</linearGradient>
+<linearGradient id="line" x1="60" y1="40" x2="390" y2="240" gradientUnits="userSpaceOnUse">
+<stop stop-color="#8FB4FF" stop-opacity="0.15"/><stop offset="1" stop-color="#8FB4FF" stop-opacity="0.55"/>
+</linearGradient>
+</defs>
+<circle cx="220" cy="140" r="118" stroke="url(#line)" stroke-width="1"/>
+<circle cx="220" cy="140" r="82" stroke="url(#line)" stroke-width="1" stroke-dasharray="3 7"/>
+<path d="M132 170h170a34 34 0 0 0 4-67.7A50 50 0 0 0 205 87a39 39 0 0 0-73 83Z" fill="url(#cloud)" stroke="#BFD4FF" stroke-width="1.6"/>
+<circle cx="132" cy="170" r="5" fill="#8FB4FF"/><circle cx="302" cy="170" r="5" fill="#8FB4FF"/>
+<circle cx="220" cy="100" r="5" fill="#DCE8FF"/>
+<circle cx="96" cy="88" r="4" fill="#6F9CFF"/><circle cx="348" cy="92" r="4" fill="#6F9CFF"/>
+<circle cx="76" cy="208" r="4" fill="#6F9CFF"/><circle cx="362" cy="212" r="4" fill="#6F9CFF"/>
+<path d="M100 91l42 30M340 95l-44 32M80 208l38-25M358 210l-38-25M136 170 96 88M298 170l50-78" stroke="#8FB4FF" stroke-opacity="0.55" stroke-width="1.2"/>
+<rect x="184" y="158" width="72" height="24" rx="6" fill="#0B1B3A" fill-opacity="0.28" stroke="#BFD4FF" stroke-opacity="0.5"/>
+<text x="220" y="174" text-anchor="middle" fill="#EAF0FF" font-family="Inter, sans-serif" font-size="10" letter-spacing="1.4">NIMBUS</text>
+</svg>

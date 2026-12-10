@@ -2,7 +2,11 @@
 
 Plan de contrôle pédagogique d’Harmattan Cloud : ressources entièrement simulées, exécution locale et démonstration hors ligne. Aucun hyperviseur, conteneur réel ou service tiers n’est appelé.
 
-> **Moteur, IAM, API TCP, audit, coffre, analyseur de privilèges et facturation.** La PR moteur de Steve est intégrée à `feat/security-console` avec F5/F7/F9 : **26/26 tests Debug et ASan**, et quatre scènes moteur validées. Une première console permet la connexion et la consultation de l'audit ; ce n'est pas F12 complet. F8 est une bibliothèque : aucune route TCP de secrets. Consulter [intégration](docs/INTEGRATION-ENGINE.md), [IAM](docs/IAM.md), [audit](docs/AUDIT.md) et [progression](docs/PROGRESS-NEL.md) pour les preuves et limites. Le moteur compilé n'est pas encore relié à l'hôte API ; aucun faux moteur n'y est injecté.
+> **Moteur réel relié à l'API locale, IAM, audit, coffre, analyseur et facturation.** Console premium, marque et animations intégralement locales ; échanges via `IApiClient` et TCP signé. La reprise journalisée des contrôleurs est implémentée, sans transaction distribuée ni reprise automatique des effets incertains. État de livraison, preuves et limites : [validation finale](docs/FINAL-VALIDATION.md), [intégration](docs/INTEGRATION-ENGINE.md) et [progression](docs/PROGRESS-NEL.md).
+
+**Release universitaire non certifiée : S10 reste bloquant.** Les parcours
+métier et le build strict ne remplacent pas une validation mémoire/concurrence
+complète ; les diagnostics et résultats négatifs restent publiés dans le rapport.
 
 ## Dépendances
 
@@ -24,7 +28,7 @@ source scripts/env.sh
 
 Le script télécharge Qt et CMake dans un préfixe temporaire et crée des liens vers les bibliothèques d’exécution déjà présentes. Il ne remplace pas une installation système et n’installe pas toutes les dépendances transitives d’une Debian vierge. Adapter les préfixes via `NIMBUS_DEPS_PREFIX`, `NIMBUS_DEPS_WORK`, `NIMBUS_CMAKE_VENV` et l’architecture via `ARCH`. Avec `sudo`, l’équivalent durable est `sudo apt install build-essential cmake qt6-base-dev libssl-dev`.
 
-Sous Windows, utiliser un environnement MinGW-w64 cohérent : GCC, CMake, Ninja, Qt6 et OpenSSL de même architecture, sans mélange d’ABI MSVC et MinGW. La voie Windows est désormais vérifiée (Qt 6.12.1 MinGW, GCC 15.1, 30/30 tests) et documentée pas à pas dans [docs/INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md). Utiliser le preset `windows-debug` (Ninja + `g++`) : le preset Linux `debug` s’appuie sur **Unix Makefiles** et échoue sous Windows. Les exécutables Windows sont produits à la racine du dossier de build, à côté des DLL Qt.
+Sous Windows, utiliser un environnement MinGW-w64 cohérent (GCC, CMake, Ninja, Qt6 et OpenSSL, sans mélange d’ABI MSVC et MinGW), avec le preset `windows-debug`. Steve a vérifié 30/30 tests sur son état antérieur ; la version intégrée reste à revalider sous Windows. Voir [docs/INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md). L'aperçu Windows est réservé aux données fictives et exige la confirmation explicite d'une ACL privée ; aucune validation automatique des ACL NTFS n'est revendiquée.
 
 ## Construire depuis un dossier vierge
 
@@ -51,9 +55,25 @@ Lancement des composants, depuis la racine :
 ./build-debug/hotes/hotes --scene all --seed 20261209
 ```
 
-`chacal` reste un placeholder dans cette branche. La console
-est un aperçu connecté à l'API, pas encore l'arbre/topologie/éditeur de F12.
-Elle nécessite une session graphique.
+Les sept parcours intégrés, sur serveur TCP et services réels :
+
+```sh
+./build-debug/demonstration/nimbus-demonstration --scene all --seed 20261209
+./build-debug/demonstration/nimbus-demonstration --scene 3 --seed 20261209
+```
+
+Ils sont aussi accessibles dans **Laboratoire → Parcours de soutenance**.
+Chaque lancement utilise une fixture privée temporaire, distincte de la session
+active ; la chaîne complète conserve une même région. Un nouveau lancement
+réinitialise uniquement cette fixture, jamais le profil persistant.
+Portée exacte, interventions du jury non encore paramétrables et autres
+limites : [démonstration](docs/DEMONSTRATION.md).
+
+`chacal` est un outil de scénarios autorisés exclusivement locaux
+([guide](docs/CHACAL.md)). La console premium propose ressources, topologie,
+identités/politiques, audit, secrets, facturation et Laboratoire ; elle nécessite
+une session graphique. Les limites de conformité ne sont pas masquées par
+la présentation visuelle.
 
 ### Voir l'avancement dans la console
 
@@ -65,9 +85,9 @@ python3 scripts/run-preview.py
 
 Le lanceur compile les deux exécutables, génère une fois des clés CSPRNG dans
 un profil privé hors dépôt (`~/.local/state/nimbus-preview` ou
-`$XDG_STATE_HOME/nimbus-preview`), provisionne un compte limité à la lecture de
-son audit, démarre l'API réelle puis ouvre la console. Cliquer **Se connecter** :
-le journal est chargé par TCP signé, sans accès direct à SQLite. Fermer la
+`$XDG_STATE_HOME/nimbus-preview`), provisionne explicitement un compte de
+démonstration et démarre l'API réelle puis la console. Cliquer **Se connecter** :
+les données sont chargées par TCP signé, sans accès direct à SQLite. Fermer la
 console arrête le serveur lancé par ce script. Les données restent dans le
 profil ; aucune clé existante n'est régénérée silencieusement.
 
@@ -87,14 +107,21 @@ encodage hexadécimal exact de 64 caractères, sans retour à la ligne. Cette cl
 ne doit être ni réutilisée comme clé de compte, ni remplacée pour masquer un
 journal corrompu.
 
+`NIMBUS_VAULT_KEY_FILE` suit les mêmes règles et doit être indépendante des deux
+autres clés. Conserver la clé originale : sa perte ne se répare pas en générant
+une nouvelle clé pour une base de secrets existante.
+
 Le provisionnement local explicite `NIMBUS_BOOTSTRAP=1` crée un compte et affiche
 uniquement son identifiant public à reporter dans le fichier ; désactiver ensuite
 cette option. Le nouveau compte local ne reçoit que `nimbus:audit:read` sur son
 locataire ; les autres permissions restent provisionnées par IAM, jamais par
-une identité déclarée dans une requête client. L'hôte autonome injecte le vrai
-journal F9 : la connexion et la lecture d'audit fonctionnent réellement, tandis
-que les ressources sont indisponibles sans moteur. Les tests TCP utilisent le
-vrai journal et un double de moteur explicitement identifié.
+une identité déclarée dans une requête client. Le lanceur active explicitement
+`NIMBUS_DEMO=1` : politique de démonstration du locataire (dont écriture des
+politiques), opérateur de simulation local et réseau/deux VM persistants.
+Ne pas employer ce profil comme configuration de production. L'hôte injecte le
+moteur, IAM, F9, F6, F8 et F10 réels. Les anciens tests avec doubles restent
+distincts des nouveaux tests TCP réels. L'horloge de sécurité n'avance pas avec
+les ticks simulés.
 
 Sanitizers, séparément avec un compilateur compatible :
 
@@ -107,11 +134,19 @@ cmake --build --preset tsan
 ctest --preset tsan
 ```
 
-Résultats réellement obtenus sur le socle : `cmake --preset asan` + build + `ctest --preset asan` → **6/6 tests réussis** avec `ASAN_OPTIONS=detect_leaks=1`. `cmake --preset tsan` a été configuré avec succès mais **non compilé ni exécuté** ; sa configuration ne constitue pas une preuve S10. Relancer ces commandes après chaque lot de code métier.
+### Historique de validation
+
+Ces résultats concernent les lots anciens, pas la livraison courante.
+Les commandes et résultats finaux font autorité dans
+[FINAL-VALIDATION.md](docs/FINAL-VALIDATION.md).
+
+Sur le socle : `cmake --preset asan` + build + `ctest --preset asan` →
+**6/6 tests réussis** avec `ASAN_OPTIONS=detect_leaks=1`. À cette étape,
+TSan avait seulement été configuré, pas exécuté.
 
 Après F7 : **11/11 Debug** depuis un dossier vierge avec `NIMBUS_WERROR=ON`,
 et **11/11 ASan** avec détection des fuites ; sorties 0. Logs et limites dans
-`docs/PROGRESS-NEL.md`. TSan n'a toujours pas été exécuté.
+`docs/PROGRESS-NEL.md`. TSan n'avait pas encore été exécuté pour ce lot.
 
 Après F9 et l'aperçu console : **13/13 Debug** en `-Werror` et **13/13 ASan**
 avec détection des fuites, sorties 0. Le test de console est exécuté hors écran ;
@@ -126,8 +161,8 @@ Le socle historique est `1ba85bd5fcbe07d498904d215e57f595ca220b38`.
 Lors de la dernière vérification, `main` distant avait avancé à `1e555e9`
 (fusion de la PR moteur de Steve). Cette évolution est maintenant fusionnée
 dans `feat/security-console` et validée sous Linux, sans supprimer les modules
-sécurité ni ceux de Steve. Le raccordement métier à `ICloudEngine` reste
-distinct de cette fusion de sources ; les contrats n'ont pas changé.
+sécurité ni ceux de Steve. Le raccordement métier à `ICloudEngine` est également
+implémenté ; les contrats partagés n'ont pas changé.
 `feat/cloud-engine` reste réservée à Steve. Pas de force-push ni de `reset --hard`.
 
 Lire [AGENTS.md](AGENTS.md), puis [exigences](docs/REQUIREMENTS.md), [architecture](docs/ARCHITECTURE.md), [contrats](docs/CONTRACTS.md), [bases](docs/DATABASE.md), [protocole](docs/PROTOCOL.md), [feuille de route](docs/ROADMAP.md), [contributions](docs/CONTRIBUTIONS.md) et [démonstration](docs/DEMONSTRATION.md). La source pédagogique et sa restriction de redistribution sont décrites dans [docs/SOURCE](docs/SOURCE/README.md).

@@ -1,5 +1,7 @@
 # Progression — EDJROSSE Steve
 
+> Journal historique de la contribution Steve ; les limites d'intégration décrites ci-dessous ne représentent pas nécessairement la branche actuelle. Voir [FINAL-VALIDATION.md](FINAL-VALIDATION.md). Les tests Windows restent à rejouer après fusion.
+
 ## Vérification QA Windows — branche `feat/quality-assurance`
 
 Branche créée depuis `8d670be6e129fa401748e1cf2cfb093da38b66a4`

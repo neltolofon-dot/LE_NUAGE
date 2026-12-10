@@ -1,0 +1,31 @@
+settled-debug-config COMMAND: cmake -S . -B build-final-debug -DCMAKE_BUILD_TYPE=Debug -DNIMBUS_WERROR=ON -DNIMBUS_BUILD_TESTS=ON
+settled-debug-config EXIT=0 SECONDS=1
+settled-debug-build COMMAND: cmake --build build-final-debug -j2
+settled-debug-build EXIT=0 SECONDS=13
+settled-debug-ctest COMMAND: env QT_QPA_PLATFORM=offscreen ctest --test-dir build-final-debug --output-on-failure
+settled-debug-ctest EXIT=0 SECONDS=135
+settled-asan-config COMMAND: cmake --preset asan -B build-final-asan -DNIMBUS_WERROR=ON
+settled-asan-config EXIT=0 SECONDS=0
+settled-asan-build COMMAND: cmake --build build-final-asan -j2
+settled-asan-build EXIT=0 SECONDS=15
+settled-asan-ctest COMMAND: env ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 QT_QPA_PLATFORM=offscreen ctest --test-dir build-final-asan --output-on-failure
+settled-asan-ctest EXIT=8 SECONDS=570
+settled-tsan-config COMMAND: cmake --preset tsan -B build-final-tsan -DNIMBUS_WERROR=ON
+settled-tsan-config EXIT=0 SECONDS=0
+settled-tsan-build COMMAND: cmake --build build-final-tsan -j2
+settled-tsan-build EXIT=0 SECONDS=14
+settled-tsan-ctest COMMAND: env TSAN_OPTIONS=halt_on_error=1 QT_QPA_PLATFORM=offscreen ctest --test-dir build-final-tsan --output-on-failure
+settled-tsan-ctest EXIT=8 SECONDS=115
+settled-summary-a COMMAND: ./build-final-debug/demonstration/nimbus-demonstration --scene all --seed 20261209 --summary
+settled-summary-a EXIT=0 SECONDS=36
+settled-summary-b COMMAND: ./build-final-debug/demonstration/nimbus-demonstration --scene all --seed 20261209 --summary
+settled-summary-b EXIT=0 SECONDS=29
+settled-summary-cmp COMMAND: cmp /tmp/opencode/nimbus-final-evidence/settled-summary-a.log /tmp/opencode/nimbus-final-evidence/settled-summary-b.log
+settled-summary-cmp EXIT=0 SECONDS=0
+settled-seed-42 COMMAND: ./build-final-debug/demonstration/nimbus-demonstration --scene all --seed 42 --summary
+settled-seed-42 EXIT=0 SECONDS=36
+settled-hygiene COMMAND: git diff --check
+settled-hygiene EXIT=0 SECONDS=0
+settled-python COMMAND: python3 -c import\ ast\,pathlib\;\ \[ast.parse\(pathlib.Path\(p\).read_text\(\)\)\ for\ p\ in\ \(\"scripts/run-preview.py\"\,\"scripts/verify-host-restart.py\"\)\]
+settled-python EXIT=0 SECONDS=0
+COMPLETE

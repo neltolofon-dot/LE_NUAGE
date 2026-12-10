@@ -1,5 +1,7 @@
 # Algorithmes F1, F2, F3, F4 et F11
 
+> **État historique — contribution Steve.** Les résultats et limites de ce document décrivent la branche Windows avant intégration. Pour l'état courant de Nimbus (sept parcours intégrés, validation et blocage S10), consulter la [validation finale](../FINAL-VALIDATION.md) et [la démonstration intégrée](../DEMONSTRATION.md). Les tests Windows de cette version fusionnée restent à rejouer.
+
 Chaque algorithme est décrit tel qu'il est codé, avec ses entrées, ses sorties,
 ses refus et ses limites. Aucun comportement cible non implémenté n'est présenté
 comme acquis.

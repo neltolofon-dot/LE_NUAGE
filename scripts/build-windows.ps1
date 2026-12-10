@@ -36,7 +36,15 @@ if (-not $OpenSslRoot) {
     throw 'Set OPENSSL_ROOT_DIR, for example C:\Qt\Tools\mingw1510_64\opt.'
 }
 if ($Clean -and (Test-Path $BuildDir)) {
-    Remove-Item -Recurse -Force $BuildDir
+    $resolvedBuild = [IO.Path]::GetFullPath($BuildDir).TrimEnd('\','/')
+    $resolvedRoot = [IO.Path]::GetFullPath($root).TrimEnd('\','/')
+    if (-not $resolvedBuild.StartsWith($resolvedRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -or
+        -not ([IO.Path]::GetFileName($resolvedBuild) -like 'build*') -or
+        -not (Test-Path (Join-Path $resolvedBuild 'CMakeCache.txt')) -or
+        ((Get-Item -LiteralPath $resolvedBuild).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'Refusing to clean a directory that is not a recognized in-repository CMake build.'
+    }
+    Remove-Item -LiteralPath $resolvedBuild -Recurse -Force
 }
 
 cmake -S $root -B $BuildDir -G Ninja `

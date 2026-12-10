@@ -1,5 +1,7 @@
 # Diagrammes de séquence
 
+> **État historique — contribution Steve.** Les résultats et limites de ce document décrivent la branche Windows avant intégration. Pour l'état courant de Nimbus (sept parcours intégrés, validation et blocage S10), consulter la [validation finale](../FINAL-VALIDATION.md) et [la démonstration intégrée](../DEMONSTRATION.md). Les tests Windows de cette version fusionnée restent à rejouer.
+
 Trois flux sont détaillés : le **placement** d'une ressource, la **réconciliation**
 d'un déploiement, et la **réparation après panne** avec priorité. Les diagrammes
 reflètent le code des scènes 2 à 4 (`hotes/src/Scenes.cpp`) et des composants

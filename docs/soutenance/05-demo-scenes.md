@@ -1,5 +1,7 @@
 # Guide de démonstration des scènes 1 à 4
 
+> **État historique — contribution Steve.** Les résultats et limites de ce document décrivent la branche Windows avant intégration. Pour l'état courant de Nimbus (sept parcours intégrés, validation et blocage S10), consulter la [validation finale](../FINAL-VALIDATION.md) et [la démonstration intégrée](../DEMONSTRATION.md). Les tests Windows de cette version fusionnée restent à rejouer.
+
 La démonstration s'appuie sur l'exécutable `hotes`, qui lance les **vrais**
 composants F1–F4/F11 contre une infrastructure simulée. Chaque scène est
 auto-vérifiée : elle produit un transcript, des décisions expliquées et une liste

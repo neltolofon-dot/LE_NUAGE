@@ -1,5 +1,7 @@
 # Contribution précise
 
+> **État historique — contribution Steve.** Les résultats et limites de ce document décrivent la branche Windows avant intégration. Pour l'état courant de Nimbus (sept parcours intégrés, validation et blocage S10), consulter la [validation finale](../FINAL-VALIDATION.md) et [la démonstration intégrée](../DEMONSTRATION.md). Les tests Windows de cette version fusionnée restent à rejouer.
+
 **Auteur du moteur F1–F4/F11 et de `hotes` : EDJROSSE Steve.**
 Les contrats, l'IAM, l'audit, les secrets, la facturation, l'API, la console et
 `chacal` appartiennent à TOLOFON Nelkaël. La présente section distingue

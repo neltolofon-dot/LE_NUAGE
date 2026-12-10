@@ -1,5 +1,7 @@
 # Installation et vérification sous Windows
 
+> **Validation historique :** les 30 tests Windows ci-dessous concernent la branche antérieure de Steve, pas la version intégrée. Le lancement Windows avec identifiants est limité à une démonstration locale avec données fictives. Vérifier au préalable les ACL NTFS du dossier privé et de tous les fichiers de clés (identifiants, audit, coffre), puis définir explicitement `$env:NIMBUS_WINDOWS_PRIVATE_PROFILE_CONFIRMED = '1'`. Pour un lancement manuel, définir également `$env:NIMBUS_DEMO = '1'`. Le lanceur Python transmet ce dernier paramètre. Les ACL ne sont pas contrôlées automatiquement ; ne jamais utiliser de véritables secrets sur cette voie non validée. Voir [validation finale](FINAL-VALIDATION.md).
+
 Guide reproductible pour compiler et vérifier Nimbus avec **Qt 6 / MinGW-w64 /
 CMake / Ninja** depuis un dossier vierge. Il complète le `README.md` (écrit pour
 Linux) et documente les différences de portabilité constatées.

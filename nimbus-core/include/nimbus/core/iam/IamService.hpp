@@ -55,6 +55,13 @@ public:
     void sealBootstrap() noexcept { setup_ = false; }
 
     // ---- Authenticated operations ----
+    [[nodiscard]] contracts::Result<UserId> createUser(const contracts::AuthContext&, const std::string& name);
+    [[nodiscard]] contracts::Result<GroupId> createGroup(const contracts::AuthContext&, const std::string& name);
+    [[nodiscard]] contracts::Result<RoleId> createRole(const contracts::AuthContext&, const std::string& name,
+                                                     const contracts::PermissionBound&);
+    [[nodiscard]] contracts::Result<void> addGroupMember(const contracts::AuthContext&, const UserId&, const GroupId&);
+    [[nodiscard]] contracts::Result<void> addRoleMember(const contracts::AuthContext&, const RoleId&,
+                                                      const std::optional<UserId>&, const std::optional<GroupId>&);
     /// JSON is validated before storage; caller must be allowed to write policies.
     [[nodiscard]] contracts::Result<PolicyId> installPolicy(const contracts::AuthContext& caller,
                                                              const QByteArray& json);
@@ -76,7 +83,8 @@ public:
     // ---- Policy simulator ----
     [[nodiscard]] contracts::IPolicySimulator::Answer simulateCan(
         const contracts::TenantId& tenant, const UserId& actor, const std::string& action,
-        const contracts::ResourceId& resource) const;
+        const contracts::ResourceId& resource, const std::string& resourceType = "resource",
+        const contracts::Tags& tags = {}) const;
     [[nodiscard]] contracts::IPolicySimulator::Answer simulatePrivilegeQuestion(
         const contracts::TenantId& tenant, const std::string& question) const;
 

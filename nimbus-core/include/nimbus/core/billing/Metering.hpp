@@ -20,6 +20,9 @@ public:
     Meter& operator=(const Meter&) = delete;
 
     void record(const contracts::UsageEvent& event) override;
+    /// Durable interval deduplication, for engine checkpoint/retry across bases.
+    [[nodiscard]] contracts::Result<void> recordOnce(
+        const std::string& key, const contracts::UsageEvent& event);
     [[nodiscard]] std::vector<contracts::UsageEvent> events(const contracts::TenantId& tenant,
                                                             contracts::Tick from,
                                                             contracts::Tick to) const override;
@@ -33,14 +36,24 @@ private:
 class BillingEngine final : public contracts::IBillingEngine {
 public:
     BillingEngine(const QString& databasePath, const Meter& meter);
+    ~BillingEngine() override;
 
     void setQuota(const contracts::TenantId& tenant, const contracts::Quota& quota);
+    [[nodiscard]] contracts::Result<contracts::Quota> getQuota(
+        const contracts::TenantId& tenant) const;
+    [[nodiscard]] contracts::Result<std::vector<contracts::UsageEvent>> usageEvents(
+        const contracts::TenantId& tenant, contracts::Tick from, contracts::Tick to) const;
     [[nodiscard]] contracts::Result<contracts::Invoice> invoice(
         const contracts::TenantId& tenant, contracts::Tick from, contracts::Tick to) const override;
     [[nodiscard]] contracts::Result<contracts::Money> independentRecompute(
         const contracts::TenantId& tenant, contracts::Tick from, contracts::Tick to) const override;
     [[nodiscard]] contracts::Result<contracts::QuotaDecision> checkQuota(
         const contracts::TenantId& tenant, const contracts::Capacity& additional) const override;
+    /// Admission against complete projected tenant consumption, not a delta.
+    /// The caller derives counts/capacity from durable engine state and spent
+    /// from actual metered usage. Zero configured maxima mean unlimited.
+    [[nodiscard]] contracts::Result<contracts::QuotaDecision> checkUsageQuota(
+        const contracts::TenantId& tenant, const contracts::QuotaUsage& projected) const;
 
     /// Render a PDF into memory. Never throws on bad input; returns empty on failure.
     [[nodiscard]] QByteArray renderPdf(const contracts::Invoice& invoice) const;
@@ -65,7 +78,7 @@ struct Rates {
     static constexpr contracts::Money taxPercent = 20;
 };
 
-/// Exact integer amount for one tiered quantity (documented truncation rule).
+/// Exact integer amount; throws NimbusException (QuotaExceeded) on overflow.
 [[nodiscard]] contracts::Money tieredAmount(std::int64_t quantity, std::int64_t threshold,
                                             contracts::Money basePrice,
                                             contracts::Money tierPrice);

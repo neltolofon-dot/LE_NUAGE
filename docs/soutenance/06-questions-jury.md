@@ -1,5 +1,7 @@
 # Questions techniques probables du jury
 
+> **État historique — contribution Steve.** Les résultats et limites de ce document décrivent la branche Windows avant intégration. Pour l'état courant de Nimbus (sept parcours intégrés, validation et blocage S10), consulter la [validation finale](../FINAL-VALIDATION.md) et [la démonstration intégrée](../DEMONSTRATION.md). Les tests Windows de cette version fusionnée restent à rejouer.
+
 Les réponses sont volontairement courtes, mais renvoient au code. Les limites
 sont annoncées telles quelles : le jury sanctionne davantage une affirmation non
 prouvée qu'un périmètre incomplet assumé.

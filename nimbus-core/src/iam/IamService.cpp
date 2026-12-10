@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <limits>
+#include <QJsonDocument>
+#include <QJsonObject>
 
 #include "nimbus/core/iam/PolicyJson.hpp"
 #include "nimbus/core/iam/SecureToken.hpp"
@@ -91,7 +93,19 @@ Result<PolicyId> IamService::installPolicy(const AuthContext& caller, const QByt
     const auto decision = engine_.check(verified.value(), "nimbus:iam:policy:write", target, "user", {}, {});
     if (!decision.allowed) return Error{ErrorCode::Forbidden, decision.reason};
 
-    const PolicyId id = makeSecureId<PolicyId>();
+    const auto root=QJsonDocument::fromJson(json).object();
+    PolicyId id=makeSecureId<PolicyId>();
+    if(root.contains("id")) {
+        id=PolicyId::fromString(root.value("id").toString().toStdString());
+        if(!id.isValid()) return Error{ErrorCode::InvalidArgument,"invalid policy id"};
+        const auto documents=store_.policies();
+        if(!documents) return documents.error();
+        const auto existing=std::find_if(documents.value().begin(),documents.value().end(),
+            [&](const PolicyDocument& row) { return row.id==id && row.tenant==verified.value().tenant; });
+        if(existing==documents.value().end()) return Error{ErrorCode::NotFound,"policy unavailable"};
+        if(!can(verified.value(),"nimbus:iam:policy:write",ResourceId(id.raw()),"policy",{}).allowed)
+            return Error{ErrorCode::Forbidden,"policy write denied"};
+    }
     auto parsed = parsePolicyJson(json, verified.value().tenant, id);
     if (!parsed) return parsed.error();
     for (const auto& issue : validatePolicy(parsed.value())) {
@@ -102,6 +116,65 @@ Result<PolicyId> IamService::installPolicy(const AuthContext& caller, const QByt
     }
     engine_.reload(store_);
     return id;
+}
+
+Result<UserId> IamService::createUser(const AuthContext& caller, const std::string& name) {
+    if(name.empty() || name.size()>128) return Error{ErrorCode::InvalidArgument,"invalid name"};
+    const auto ctx=authoritative(caller);
+    if(!ctx) return ctx.error();
+    if(!can(ctx.value(),"nimbus:iam:identity:write",ResourceId(ctx.value().tenant.raw()),"Tenant").allowed)
+        return Error{ErrorCode::Forbidden,"identity write denied"};
+    // Disabled credential reference: creating an identity never provisions an API key.
+    auto result=store_.createUser(ctx.value().tenant,name,"unprovisioned");
+    if(result) engine_.reload(store_);
+    return result;
+}
+
+Result<GroupId> IamService::createGroup(const AuthContext& caller, const std::string& name) {
+    if(name.empty() || name.size()>128) return Error{ErrorCode::InvalidArgument,"invalid name"};
+    const auto ctx=authoritative(caller);
+    if(!ctx) return ctx.error();
+    if(!can(ctx.value(),"nimbus:iam:identity:write",ResourceId(ctx.value().tenant.raw()),"Tenant").allowed)
+        return Error{ErrorCode::Forbidden,"identity write denied"};
+    auto result=store_.createGroup(ctx.value().tenant,name);
+    if(result) engine_.reload(store_);
+    return result;
+}
+
+Result<RoleId> IamService::createRole(const AuthContext& caller, const std::string& name,
+                                    const PermissionBound& bound) {
+    if(name.empty() || name.size()>128) return Error{ErrorCode::InvalidArgument,"invalid name"};
+    const auto ctx=authoritative(caller);
+    if(!ctx) return ctx.error();
+    if(!can(ctx.value(),"nimbus:iam:identity:write",ResourceId(ctx.value().tenant.raw()),"Tenant").allowed)
+        return Error{ErrorCode::Forbidden,"identity write denied"};
+    if(!validPermissionBound(bound)) return Error{ErrorCode::InvalidArgument,"invalid bound"};
+    auto result=store_.createRole(ctx.value().tenant,name,bound);
+    if(result) engine_.reload(store_);
+    return result;
+}
+
+Result<void> IamService::addGroupMember(const AuthContext& caller, const UserId& user, const GroupId& group) {
+    const auto ctx=authoritative(caller);
+    if(!ctx) return ctx.error();
+    if(!can(ctx.value(),"nimbus:iam:identity:write",ResourceId(ctx.value().tenant.raw()),"Tenant").allowed)
+        return Error{ErrorCode::Forbidden,"identity write denied"};
+    auto result=store_.addUserToGroup(ctx.value().tenant,user,group);
+    if(result) engine_.reload(store_);
+    return result;
+}
+
+Result<void> IamService::addRoleMember(const AuthContext& caller, const RoleId& role,
+                                     const std::optional<UserId>& user, const std::optional<GroupId>& group) {
+    const auto ctx=authoritative(caller);
+    if(!ctx) return ctx.error();
+    if(!can(ctx.value(),"nimbus:iam:identity:write",ResourceId(ctx.value().tenant.raw()),"Tenant").allowed)
+        return Error{ErrorCode::Forbidden,"identity write denied"};
+    if(bool(user)==bool(group)) return Error{ErrorCode::InvalidArgument,"one member required"};
+    auto result=user?store_.attachRoleToUser(ctx.value().tenant,*user,role):
+                     store_.attachRoleToGroup(ctx.value().tenant,*group,role);
+    if(result) engine_.reload(store_);
+    return result;
 }
 
 Result<SessionRecord> IamService::issueSession(const UserId& actor, bool mfaVerified,
@@ -316,7 +389,8 @@ std::vector<std::string> IamService::whoCanAccess(const AuthContext& context,
 
 IPolicySimulator::Answer IamService::simulateCan(const TenantId& tenant, const UserId& actor,
                                                   const std::string& action,
-                                                  const ResourceId& resource) const {
+                                                  const ResourceId& resource, const std::string& resourceType,
+                                                  const Tags& tags) const {
     IPolicySimulator::Answer answer;
     answer.question = "X peut-il faire " + action + " sur R ?";
     const auto user = store_.userById(actor);
@@ -332,7 +406,7 @@ IPolicySimulator::Answer IamService::simulateCan(const TenantId& tenant, const U
     context.mfaVerified = false;
     context.origin.host.clear(); // hypothetical simulation, no transport origin
     context.expiresAt = std::numeric_limits<Tick>::max();
-    const auto decision = engine_.check(context, action, resource, "resource", {}, {});
+    const auto decision = engine_.check(context, action, resource, resourceType, tags, {});
     answer.answer = decision.allowed ? "autorisé" : "refusé";
     answer.explanations.push_back("simulation hypothétique sans MFA, origine inconnue");
     answer.explanations.push_back(decision.reason);

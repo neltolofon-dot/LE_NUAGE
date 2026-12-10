@@ -45,13 +45,15 @@ contiennent acteur, locataire, méthode, route sans valeur et corrélation
 publique aléatoire ; aucun secret ni empreinte brute de sa valeur. Un échec de
 livraison d'audit sur une opération réussie fait échouer l'appel (`503`
 applicable) plutôt que de le présenter comme entièrement audité. Le sink est
-optionnel au niveau bibliothèque ; l'intégration applicative doit fournir le
-journal réel F9.
+optionnel au niveau bibliothèque ; l'hôte applicatif fournit le journal réel F9.
 
-Limites : cette version ne fournit pas encore de routes TCP `/secrets` ni
-d'option d'effacement de version ; le provisionnement de la clé maîtresse de
-démonstration reste hors de ce lot. Aucune valeur secrète n'est utilisée dans
+L'intégration du 10/12 expose les routes TCP `/secrets` sous IAM avec clé
+maîtresse externe indépendante. Métadonnées filtrées individuellement, clair
+uniquement dans la réponse de lecture autorisée, mutations à clés d'usage
+unique sans empreinte de valeur dans le cache API. Une erreur d'audit ne
+garantit aucun rollback ; voir `INTEGRATION-ENGINE.md`.
+
+Limites : pas d'option d'effacement de version. Aucune valeur secrète réelle n'est utilisée dans
 les fixtures : seules des chaînes de test publiques sont chiffrées. L'usage
 d'`ISecretEnvelope::encrypt/decrypt` direct suppose un identifiant factice ;
 le coffre utilise directement `sealWith`/`openWith` avec les vrais AAD.
-*** End Patch
