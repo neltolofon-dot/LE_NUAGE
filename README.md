@@ -11,9 +11,35 @@ conservés, ni courses projet ni faux positifs démontrés). Les parcours métie
 et le build strict ne remplacent pas une validation mémoire/concurrence
 complète ; les diagnostics et résultats négatifs restent publiés dans le rapport.
 
+## Démarrage rapide — soutenance
+
+Membres du groupe : EDRJOSSE Steve, DOVENON Jerry et TOLOFON Nelkaël (noms fournis par le groupe).
+Les contributions techniques attestées et les limites sont décrites dans [CONTRIBUTIONS](docs/CONTRIBUTIONS.md).
+
+Sur Linux, après installation des dépendances ci-dessous, depuis une session graphique :
+
+```sh
+git clone https://github.com/neltolofon-dot/LE_NUAGE.git
+cd LE_NUAGE
+cmake --preset debug -DNIMBUS_WERROR=ON
+cmake --build --preset debug -j2
+QT_QPA_PLATFORM=offscreen ctest --preset debug
+python3 scripts/run-preview.py
+```
+
+Le lanceur démarre le serveur local et la console avec un profil privé de démonstration. Cliquer sur « Se connecter » puis ouvrir **Laboratoire → Parcours de soutenance**. Aucun service cloud externe n'est nécessaire après installation des dépendances.
+
+- [Installation et secours hors ligne](docs/INSTALLATION-JURY.md)
+- [Guide des sept scènes](docs/DEMO-JURY.md)
+- [Validation finale et réserves](docs/FINAL-VALIDATION.md)
+- [Rapport technique](docs/RAPPORT-PROJET.md)
+- [Procédure de soutenance](docs/SOUTENANCE.md)
+
+Le code fonctionnel validé est `b8a3a04` ; les commits de documentation ultérieurs ne sont pas de nouveaux résultats de tests. La conformité intégrale n'est pas revendiquée (S10 non validé).
+
 ## Dépendances
 
-C++17, GCC ou Clang, Make, Git, CMake (projet ≥ 3.20 ; presets version 3 nécessitant un CMake compatible), Qt 6 Core/Widgets/Network/Sql/Test, pilote SQLite QtSql, OpenSSL de développement.
+C++17, GCC ou Clang, Make, Git, CMake ≥ 3.21 pour les presets version 3 (minimum du projet : 3.20), Qt 6 Core/Widgets/Network/Sql/Test, pilote SQLite QtSql, OpenSSL de développement.
 
 Sur la machine de développement, les dépendances sont désormais installées **de façon durable** (CMake 3.31.6, Qt 6.8.2 Core/Widgets/Network/Sql/Test avec fichiers CMake, OpenSSL 3.5.10, GCC 14.2) : aucune variable d’environnement n’est nécessaire.
 
@@ -29,7 +55,7 @@ bash scripts/setup-local-deps.sh
 source scripts/env.sh
 ```
 
-Le script télécharge Qt et CMake dans un préfixe temporaire et crée des liens vers les bibliothèques d’exécution déjà présentes. Il ne remplace pas une installation système et n’installe pas toutes les dépendances transitives d’une Debian vierge. Adapter les préfixes via `NIMBUS_DEPS_PREFIX`, `NIMBUS_DEPS_WORK`, `NIMBUS_CMAKE_VENV` et l’architecture via `ARCH`. Avec `sudo`, l’équivalent durable est `sudo apt install build-essential cmake qt6-base-dev libssl-dev`.
+Le script télécharge Qt et CMake dans un préfixe temporaire et crée des liens vers les bibliothèques d’exécution déjà présentes. Il ne remplace pas une installation système et n’installe pas toutes les dépendances transitives d’une Debian vierge. Adapter les préfixes via `NIMBUS_DEPS_PREFIX`, `NIMBUS_DEPS_WORK`, `NIMBUS_CMAKE_VENV` et l’architecture via `ARCH`. Avec `sudo`, l’équivalent durable est `sudo apt install git python3 build-essential cmake qt6-base-dev libqt6sql6-sqlite qt6-svg-dev libssl-dev`.
 
 Sous Windows, utiliser un environnement MinGW-w64 cohérent (GCC, CMake, Ninja, Qt6 et OpenSSL, sans mélange d’ABI MSVC et MinGW), avec le preset `windows-debug`. Steve a vérifié 30/30 tests sur son état antérieur ; la version intégrée reste à revalider sous Windows. Voir [docs/INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md). L'aperçu Windows est réservé aux données fictives et exige la confirmation explicite d'une ACL privée ; aucune validation automatique des ACL NTFS n'est revendiquée.
 
@@ -43,7 +69,7 @@ cmake --build --preset debug -j4
 ctest --test-dir build-debug --output-on-failure
 ```
 
-Lancement des composants, depuis la racine :
+Les composants ci-dessous peuvent être lancés séparément après configuration de leurs profils privés (voir plus bas). Pour la soutenance, privilégier le lanceur graphique documenté ci-dessous :
 
 ```sh
 ./build-debug/nimbus-api/nimbus-api-server
@@ -69,8 +95,7 @@ Ils sont aussi accessibles dans **Laboratoire → Parcours de soutenance**.
 Chaque lancement utilise une fixture privée temporaire, distincte de la session
 active ; la chaîne complète conserve une même région. Un nouveau lancement
 réinitialise uniquement cette fixture, jamais le profil persistant.
-Portée exacte, interventions du jury non encore paramétrables et autres
-limites : [démonstration](docs/DEMONSTRATION.md).
+Le gabarit et l'hôte de panne sont paramétrables ; la contrainte d'anti-affinité reste fixée par la fixture. Un hôte demandé qui n'héberge pas la VM entraîne un échec explicite. Voir [validation finale](docs/FINAL-VALIDATION.md).
 
 `chacal` est un outil de scénarios autorisés exclusivement locaux
 ([guide](docs/CHACAL.md)). La console premium propose ressources, topologie,
@@ -161,8 +186,8 @@ scènes `hotes` (98 contrôles) en Debug et ASan ; sorties 0, zéro avertissemen
 ## Collaboration et documentation
 
 Le socle historique est `1ba85bd5fcbe07d498904d215e57f595ca220b38`.
-Lors de la dernière vérification, `main` distant avait avancé à `1e555e9`
-(fusion de la PR moteur de Steve). Cette évolution est maintenant fusionnée
+Lors de la dernière vérification, `main` historique avait avancé à `1e555e9`
+(fusion de la PR moteur de Steve). Cette évolution a été fusionnée
 dans `feat/security-console` et validée sous Linux, sans supprimer les modules
 sécurité ni ceux de Steve. Le raccordement métier à `ICloudEngine` est également
 implémenté ; les contrats partagés n'ont pas changé.
