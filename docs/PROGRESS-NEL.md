@@ -556,5 +556,7 @@ rejeu ne couvre ni le monde entier ni la facturation, et `api_commands.state0`
 reste en quarantaine. Pas d'atomicité distribuée ; Windows et TSan non
 exécutés ; les sept scènes intégrales du PDF ne sont pas déclarées terminées.
 
-Publication du lot à inscrire après validation finale et push sur
-`feat/security-console`. Aucune fusion vers `main`.
+Publication du lot : `d0623e00bc15f1148a385c112b76299a76a6e580`.
+`git push origin HEAD:feat/security-console` : sortie 0 ;
+`git ls-remote origin refs/heads/feat/security-console` confirme ce SHA.
+Aucune fusion vers `main`.
