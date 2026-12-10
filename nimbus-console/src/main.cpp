@@ -9,6 +9,7 @@
 #include <unistd.h>
 
 #include "nimbus/console/MainWindow.hpp"
+#include "nimbus/console/Style.hpp"
 
 namespace {
 bool readCredentials(const char* path, QByteArray& keyId, QByteArray& secretHex) {
@@ -62,6 +63,8 @@ bool readCredentials(const char* path, QByteArray& keyId, QByteArray& secretHex)
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
+    // One shared, light "clarté professionnelle" base for the whole app.
+    app.setStyleSheet(nimbus::console::professionalStyleSheet());
     QByteArray keyId;
     QByteArray secretHex;
     const auto args = app.arguments();

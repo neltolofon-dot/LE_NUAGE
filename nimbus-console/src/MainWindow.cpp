@@ -1,4 +1,5 @@
 #include "nimbus/console/MainWindow.hpp"
+#include "nimbus/console/Style.hpp"
 
 #include <QDateTime>
 #include <QHeaderView>
@@ -51,8 +52,8 @@ protected:
         while (match.hasNext()) {
             const auto item = match.next();
             const auto value = item.captured();
-            format.setForeground(value.startsWith(QLatin1Char('"')) ? QColor(QStringLiteral("#9bd9bd")) :
-                QColor(QStringLiteral("#e5b879")));
+            format.setForeground(value.startsWith(QLatin1Char('"')) ? QColor(QStringLiteral("#1d4ed8")) :
+                QColor(QStringLiteral("#b45309")));
             setFormat(item.capturedStart(), item.capturedLength(), format);
         }
     }
@@ -75,15 +76,8 @@ MainWindow::MainWindow(QByteArray keyId, QByteArray secretHex, QWidget* parent, 
     setWindowTitle(QStringLiteral("Nimbus  /  Console"));
     setMinimumSize(820, 600);
     resize(1120, 760);
-    setStyleSheet(QStringLiteral(
-        "QMainWindow,QWidget#root{background:#10151b;color:#e6e9e9;font-family:'Noto Sans';}"
-        "QLabel{color:#e6e9e9;} QLabel#eyebrow{color:#84a49a;font-size:11px;letter-spacing:2px;}"
-        "QLabel#muted{color:#8b979e;} QFrame#card,QGroupBox{background:#171f27;border:1px solid #29343d;border-radius:10px;}"
-        "QPushButton{background:#b7e2d3;color:#13201c;border:0;border-radius:6px;padding:10px 16px;font-weight:700;}"
-        "QPushButton:disabled{background:#36443f;color:#8b979e;} QLineEdit{background:#0f151a;border:1px solid #35424b;border-radius:5px;padding:9px;color:#e6e9e9;}"
-        "QLineEdit:focus{border:1px solid #83b6a4;} QTableWidget{background:#141b22;border:1px solid #29343d;gridline-color:#29343d;}"
-        "QHeaderView::section{background:#202a33;color:#a9b9b5;border:0;padding:9px;font-weight:600;}"
-        "QTableWidget::item{padding:7px;} QStatusBar{color:#92a09f;background:#10151b;}"));
+    // Visual language lives in Style.cpp; views keep only object names and intent.
+    setStyleSheet(professionalStyleSheet());
 
     auto* root = new QWidget(this);
     root->setObjectName(QStringLiteral("root"));
@@ -96,13 +90,12 @@ MainWindow::MainWindow(QByteArray keyId, QByteArray secretHex, QWidget* parent, 
     eyebrow->setObjectName(QStringLiteral("eyebrow"));
     brand->addWidget(eyebrow);
     auto* title = new QLabel(QStringLiteral("Console d’administration"), root);
-    title->setStyleSheet(QStringLiteral("font-size:27px;font-weight:650;"));
+    title->setObjectName(QStringLiteral("title"));
     brand->addWidget(title);
     top->addLayout(brand);
     top->addStretch();
-    connectionLabel_ = new QLabel(QStringLiteral("●  Non connecté"), root);
-    connectionLabel_->setObjectName(QStringLiteral("connectionLabel"));
-    connectionLabel_->setStyleSheet(QStringLiteral("color:#a2adb2;background:#1c252d;border-radius:14px;padding:8px 13px;"));
+    connectionLabel_ = new QLabel(root);
+    setConnectionBadge(connectionLabel_, false);
     top->addWidget(connectionLabel_, 0, Qt::AlignTop);
     page->addLayout(top);
 
@@ -112,7 +105,8 @@ MainWindow::MainWindow(QByteArray keyId, QByteArray secretHex, QWidget* parent, 
     page->addWidget(intro);
 
     auto* status = new QHBoxLayout;
-    const auto addStatus = [&](const QString& name, const QString& value, const QString& color) {
+    const auto addStatus = [&](const QString& name, const QString& value,
+                               const QString& semanticState) {
         auto* box = new QFrame(root);
         box->setObjectName(QStringLiteral("card"));
         auto* l = new QVBoxLayout(box);
@@ -120,25 +114,25 @@ MainWindow::MainWindow(QByteArray keyId, QByteArray secretHex, QWidget* parent, 
         auto* n = new QLabel(name, box);
         n->setObjectName(QStringLiteral("muted"));
         auto* v = new QLabel(value, box);
-        v->setStyleSheet(QStringLiteral("font-size:16px;font-weight:600;color:%1;").arg(color));
+        applyStatusBadge(v, semanticState);
         l->addWidget(n);
         l->addWidget(v);
         status->addWidget(box, 1);
     };
-    addStatus(QStringLiteral("Ressources"), QStringLiteral("Non chargé"), QStringLiteral("#a2adb2"));
-    addStatus(QStringLiteral("Moteur"), QStringLiteral("État serveur"), QStringLiteral("#a2adb2"));
-    addStatus(QStringLiteral("Audit"), QStringLiteral("Non chargé"), QStringLiteral("#a2adb2"));
-    addStatus(QStringLiteral("Session"), QStringLiteral("Locale · signée"), QStringLiteral("#a2adb2"));
+    addStatus(QStringLiteral("Ressources"), QStringLiteral("Non chargé"), QString());
+    addStatus(QStringLiteral("Moteur"), QStringLiteral("État serveur"), QString());
+    addStatus(QStringLiteral("Audit"), QStringLiteral("Non chargé"), QString());
+    addStatus(QStringLiteral("Session"), QStringLiteral("Locale · signée"), QStringLiteral("running"));
     page->addLayout(status);
 
     auto* login = new QGroupBox(QStringLiteral("Connexion au serveur local"), root);
-    login->setStyleSheet(QStringLiteral("QGroupBox{padding-top:12px;font-weight:600;} QGroupBox::title{subcontrol-origin:margin;left:14px;padding:0 5px;color:#b7e2d3;}"));
+    login->setObjectName(QStringLiteral("sidebar"));
     auto* form = new QHBoxLayout(login);
     form->setContentsMargins(16, 20, 16, 14);
     auto field = [&](const QString& label, int width) {
         auto* col = new QVBoxLayout;
         auto* l = new QLabel(label, login);
-        l->setStyleSheet(QStringLiteral("color:#9caaaF;font-size:12px;"));
+        l->setObjectName(QStringLiteral("muted"));
         auto* input = new QLineEdit(login);
         input->setObjectName(label.startsWith(QStringLiteral("Port")) ? QStringLiteral("portInput") :
             label.startsWith(QStringLiteral("Identifiant")) ? QStringLiteral("keyInput") : QStringLiteral("secretInput"));
@@ -169,7 +163,7 @@ MainWindow::MainWindow(QByteArray keyId, QByteArray secretHex, QWidget* parent, 
     section->setObjectName(QStringLiteral("eyebrow"));
     auditTitle->addWidget(section);
     auto* auditSub = new QLabel(QStringLiteral("Journal récent · données chargées à la demande"), root);
-    auditSub->setStyleSheet(QStringLiteral("font-size:17px;font-weight:600;"));
+    auditSub->setStyleSheet(QStringLiteral("color:#0f172a;font-size:17px;font-weight:600;"));
     auditTitle->addWidget(auditSub);
     auditHeader->addLayout(auditTitle);
     auditHeader->addStretch();
@@ -264,7 +258,7 @@ MainWindow::MainWindow(QByteArray keyId, QByteArray secretHex, QWidget* parent, 
     auto* dashboardSummary = new QLabel(QStringLiteral("Les indicateurs du service s’affichent ici après lecture autorisée."), toolsTab);
     dashboardSummary->setObjectName(QStringLiteral("dashboardSummary"));
     dashboardSummary->setWordWrap(true);
-    dashboardSummary->setStyleSheet(QStringLiteral("background:#171f27;border:1px solid #29343d;border-radius:8px;padding:14px;"));
+    // Presentation is provided by QLabel#dashboardSummary in Style.cpp.
     auto* policyEdit = new QPlainTextEdit(toolsTab);
     policyEdit->setObjectName(QStringLiteral("policyEditor"));
     policyEdit->setPlaceholderText(QStringLiteral("Document JSON de politique"));
@@ -284,7 +278,8 @@ MainWindow::MainWindow(QByteArray keyId, QByteArray secretHex, QWidget* parent, 
             ? QStringLiteral("JSON valide · vérification métier disponible")
             : QStringLiteral("JSON invalide · ligne %1").arg(error.offset));
         jsonStatus->setStyleSheet(error.error == QJsonParseError::NoError
-            ? QStringLiteral("color:#92aaa1") : QStringLiteral("color:#f0b36e"));
+            ? QStringLiteral("color:#0f7a55;font-weight:600;")
+            : QStringLiteral("color:#b42318;font-weight:600;"));
     });
     auto* actionRow = new QGridLayout;
     auto actionIndex = std::make_shared<int>(0);
@@ -385,7 +380,6 @@ MainWindow::MainWindow(QByteArray keyId, QByteArray secretHex, QWidget* parent, 
     page->addWidget(tabs, 1);
     messageLabel_ = new QLabel(QStringLiteral("Connectez-vous pour charger les événements réellement disponibles."), root);
     messageLabel_->setObjectName(QStringLiteral("messageLabel"));
-    messageLabel_->setStyleSheet(QStringLiteral("color:#8b979e;"));
     messageLabel_->setWordWrap(true);
     page->addWidget(messageLabel_);
     setCentralWidget(root);
@@ -406,7 +400,8 @@ MainWindow::~MainWindow() {
 
 void MainWindow::showMessage(const QString& text, bool error) {
     messageLabel_->setText(text);
-    messageLabel_->setStyleSheet(error ? QStringLiteral("color:#f0b36e;") : QStringLiteral("color:#92aaa1;"));
+    messageLabel_->setStyleSheet(error ? QStringLiteral("color:#b42318;")
+                                       : QStringLiteral("color:#0f7a55;"));
 }
 void MainWindow::finishTask(QThread* thread) {
     if (task_ != thread) return;
@@ -437,7 +432,7 @@ void MainWindow::authenticate() {
         clearSession();
         auditTable_->setRowCount(0);
         connectionLabel_->setText(QStringLiteral("●  Non connecté"));
-        connectionLabel_->setStyleSheet(QStringLiteral("color:#a2adb2;background:#1c252d;border-radius:14px;padding:8px 13px;"));
+        setConnectionBadge(connectionLabel_, false);
         connectButton_->setText(QStringLiteral("Se connecter"));
         showMessage(QStringLiteral("Session fermée. Le jeton et le secret en mémoire ont été effacés."));
         return;
@@ -482,7 +477,6 @@ void MainWindow::authenticate() {
             finishTask(thread);
             if (token.isEmpty()) {
                 clearSession();
-                connectionLabel_->setText(QStringLiteral("●  Non connecté"));
                 showMessage(message, true);
                 return;
             }
@@ -499,8 +493,7 @@ void MainWindow::authenticate() {
                     if (!error.isEmpty()) showMessage(error, true);
                     if (callback) callback(body, error);
                 });
-            connectionLabel_->setText(QStringLiteral("●  Session active"));
-            connectionLabel_->setStyleSheet(QStringLiteral("color:#62d7ad;background:#1c252d;border-radius:14px;padding:8px 13px;"));
+            setConnectionBadge(connectionLabel_, true);
             connectButton_->setText(QStringLiteral("Se déconnecter"));
             refreshButton_->setEnabled(true);
             secretInput_->clear();

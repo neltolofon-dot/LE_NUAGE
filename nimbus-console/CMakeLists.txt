@@ -7,9 +7,11 @@ add_library(nimbus-console-ui STATIC
     src/MainWindow.cpp
     src/ResourceModel.cpp
     src/ApiSession.cpp
+    src/Style.cpp
     include/nimbus/console/MainWindow.hpp
     include/nimbus/console/ResourceModel.hpp
     include/nimbus/console/ApiSession.hpp
+    include/nimbus/console/Style.hpp
 )
 target_include_directories(nimbus-console-ui PUBLIC include)
 target_link_libraries(nimbus-console-ui PUBLIC nimbus-contracts nimbus-api Qt6::Widgets Qt6::Network)

@@ -560,3 +560,58 @@ Publication du lot : `d0623e00bc15f1148a385c112b76299a76a6e580`.
 `git push origin HEAD:feat/security-console` : sortie 0 ;
 `git ls-remote origin refs/heads/feat/security-console` confirme ce SHA.
 Aucune fusion vers `main`.
+
+## Base UI « clarté professionnelle » (direction choisie le 10/12/2026)
+
+Suite à la direction artistique communiquée après le lot F12, la console reçoit
+une base visuelle cohérente, sans prétendre terminer le design final ni bloquer
+les parcours fonctionnels. Fond très clair `#f4f7fb`, cartes blanches à bordures
+`#dde4ed`, accent bleu professionnel `#2563eb`, typographie sobre, espacements
+généreux, animations absentes et hiérarchie nette. Aucun néon, aucun effet
+« gaming », aucune surcharge.
+
+### Changements
+
+- `nimbus-console/include/nimbus/console/Style.hpp` et `src/Style.cpp` :
+  feuille de style unique et réutilisable (`professionalStyleSheet()`), helpers
+  `applyStatusBadge()` (états running/healthy/degraded/pending/failed/stopped)
+  et `setConnectionBadge()`. Logique et styles séparés : les vues ne gardent
+  que des `objectName` sémantiques.
+- `MainWindow.cpp` : suppression des styles sombres en dur, utilisation de la
+  feuille partagée, badges d'état sur les cartes de métriques, libellés et
+  éditeur JSON aux nouvelles couleurs. Sidebar claire (`QGroupBox#sidebar`),
+  en-tête sobre, tableaux lisibles, topologie et cartes pilotés par le QSS.
+  Aucun changement de comportement, de routes ou de logique réseau.
+- `main.cpp` : application de la feuille au `QApplication`.
+- `nimbus-console/CMakeLists.txt` : ajout de `Style.cpp/.hpp` à la bibliothèque
+  d'UI.
+
+### Validation réellement exécutée
+
+```sh
+cmake -S . -B /tmp/opencode/ui-base-debug -DCMAKE_BUILD_TYPE=Debug -DNIMBUS_WERROR=ON
+cmake --build /tmp/opencode/ui-base-debug --target nimbus-console-ui nimbus-console test-console test-console-workflows -j4
+QT_QPA_PLATFORM=offscreen ctest --test-dir /tmp/opencode/ui-base-debug -R '^console\.' --output-on-failure
+cmake --build /tmp/opencode/ui-base-debug -j4
+QT_QPA_PLATFORM=offscreen ctest --test-dir /tmp/opencode/ui-base-debug --output-on-failure
+cmake --preset asan -B /tmp/opencode/ui-base-asan -DNIMBUS_WERROR=ON
+cmake --build /tmp/opencode/ui-base-asan -j4
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 QT_QPA_PLATFORM=offscreen ctest --test-dir /tmp/opencode/ui-base-asan --output-on-failure
+```
+
+Compilations `-Werror` depuis dossiers vierges : sorties 0, aucun
+`warning:`/`error:`. Console ciblée : **2/2** Debug. Suite complète :
+**35/35 Debug** (44,49 s) et **35/35 ASan** (86,41 s), sorties 0.
+Logs `/tmp/opencode/ui-base-{config,build,ctest}.log`,
+`ui-full-{build,ctest}.log`, `ui-asan-{config,build,ctest}.log`.
+La première exécution a échoué (objectName du message remplacé par erreur) ;
+la cause a été corrigée puis revalidée, sans masquer l'échec initial.
+
+### Limites
+
+Le @designer dédié n'a pas pu être utilisé : limite d'usage du fournisseur de
+modèle a été atteinte dans sa session. La base ci-dessus a donc été réalisée
+directement, avec un périmètre volontairement limité. Ce n'est pas une refonte
+complète : pas de nouvelle sidebar structurelle, pas de dialogues dédiés
+supplémentaires, pas de captures de direction artistique validées avec le jury.
+Aucune fusion vers `main`. Publication : voir `git log -1`.
