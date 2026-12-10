@@ -17,10 +17,10 @@
 
 | Configuration | Tests | Résultat | Temps |
 |---|---|---|---|
-| **Debug** | 44/44 CTest | Sortie 0 | 127.22 s |
-| **ASan** | 44/44 CTest | Sortie 0, fuites détectées | 308.59 s |
+| **Debug** | 44/44 CTest | Sortie 0 | 0 (dossiers vierges `build-freeze-*`, contention machine comprise) |
+| **ASan** | 44/44 CTest | Sortie 0, fuites détectées | 0 (dossiers vierges `build-freeze-*`, contention machine comprise) |
 | **TSan ciblé** | Scène 1 | 0/1, sortie 8 | 0.26 s |
-| **TSan complet** | 44 tests | 8 échecs (races Qt-internes + 3 code) | 114.17 s |
+| **TSan complet** | 44 tests | **38/44**, sortie 8, 6 échecs nommés (voir CONFORMITE-FINALE) | dossiers vierges `build-freeze-*` |
 
 ## Sept scènes — résultats
 
@@ -36,10 +36,10 @@ Toutes les sept scènes ont été exécutées avec succès (sortie 0) :
 
 ## Réserves à annoncées
 
-- **S10 non validé** : suite TSan complète échoue (8/44). Diagnostics non qualifiés globalement. Les 13 échecs TSan concernent transferts Qt et un worker QtGui ; ni suppression ni classement global en faux positifs n'a été appliqué. Un correctif OpenSSL `CryptoThreadScope` est retenu.
-- **F12 partiel** : écarts arbre hiérarchique ressources, flux réseau dessinés, IAM avancé non exhaustif. Branding et animations conservés.
+- **S10 non validé** : suite TSan complète du freeze : 38/44, 6 échecs. Diagnostics non qualifiés globalement. Les 6 échecs TSan du freeze ont leurs résumés dans des bibliothèques non instrumentées (glib/Qt) mais leurs piles traversent le cycle de vie des threads du projet : ni courses projet démontrées, ni faux positifs démontrés ; aucune suppression appliquée. Un correctif OpenSSL `CryptoThreadScope` est retenu.
+- **F12** : arbre hiérarchique et flux dessinés présents ; réserve = arbre reconstruit côté page, éditeur IAM textuel + assistant. Branding/animations conservés.
 - **Scène 6** : simulation hypothétique fondée sur graphe réel, sans exploitation opérationnelle ni élévation effective de session. Doit être annoncée.
-- **Choix gabarit/hôte jury** : pas encore paramétrable dans ce parcours automatique.
+- **Gabarit/hôte jury** : paramétrables (`--flavor`, `--fault-host`, champs Laboratoire) ; pour la scène 3, un hôte demandé qui n'héberge pas la VM fait échouer la scène explicitement.
 - **PDF tiers** : rapport papier, PowerPoint, troisième membre, seconde machine et répétition physique hors réseau restent à établir par le groupe.
 - **Aucune fusion vers main** ni la PR #2 n'a été effectuée dans ce lot.
 
@@ -58,8 +58,8 @@ Conservées dans `docs/evidence/final/` :
 1. Cloner le dépôt sur la machine de soutenance
 2. Compiler : `cmake --preset debug -B build-debug && cmake --build --preset debug -j$(nproc)`
 3. Lancer les vérifications : `QT_QPA_PLATFORM=offscreen ctest --test-dir build-debug --output-on-failure`
-4. Vérifier le code final : `git log --oneline -1` doit afficher `233ed35...`
-5. Vérifier la publication distante : `git ls-remote origin feat/security-console | grep 233ed35`
+4. Vérifier le code final : `git log --oneline -1` doit afficher `b8a3a04...`
+5. Vérifier la publication distante : `git ls-remote origin feat/security-console | grep b8a3a04`
 6. Préparer deux machines ou un secours avec données rejouables (sans réseau)
 7. Tester la chaîne entière sur la machine finale
 
@@ -80,8 +80,8 @@ Conservées dans `docs/evidence/final/` :
 
 ## Remerciements
 
-Remerciements à l'enseignant ADEBIYI Charbel G. Styv pour le cadrage du projet, et aux responsables Nel et Steve pour leur coordination technique.
+Remerciements à l'enseignant ADEBIYI Charbel G. Styv pour le cadrage du projet, et à TOLOFON Nelkaël et EDJROSSE Steve pour leur coordination technique.
 
 ## Clôture
 
-Nimbus démontre qu'un contrôle pédagogique d'Harmattan Cloud peut être implémenté entièrement en local, sans service tiers, avec des ressources simulées, une exécution locale et une démonstration hors ligne. Le code `233ed35` sur `feat/security-console` en est l'état audité à date. Les réserves restantes (S10, F12) sont assumées et annoncées, sans être présentées comme des défauts non résolus mais comme des limites connues du présent lot.
+Nimbus démontre qu'un contrôle pédagogique d'Harmattan Cloud peut être implémenté entièrement en local, sans service tiers, avec des ressources simulées, une exécution locale et une démonstration hors ligne. Le code `b8a3a04` sur `feat/security-console` en est l'état audité à date. Les réserves restantes (S10, F12) sont assumées et annoncées, sans être présentées comme des défauts non résolus mais comme des limites connues du présent lot.

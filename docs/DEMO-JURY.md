@@ -20,12 +20,12 @@ Cette documentation décrit les sept scènes de simulation qui seront présenté
 Depuis la racine du dépôt :
 
 ```sh
-cmake -S . -B build-final-debug -DCMAKE_BUILD_TYPE=Debug -DNIMBUS_WERROR=ON
-cmake --build build-final-debug -j2
+cmake -S . -B build-freeze-debug -DCMAKE_BUILD_TYPE=Debug -DNIMBUS_WERROR=ON
+cmake --build build-freeze-debug -j2
 # Scène individuelle
-./build-final-debug/demonstration/nimbus-demonstration --scene 1 --seed 20261209
+./build-freeze-debug/demonstration/nimbus-demonstration --scene 1 --seed 20261209
 # Toutes les scènes
-./build-final-debug/demonstration/nimbus-demonstration --scene all --seed 20261209
+./build-freeze-debug/demonstration/nimbus-demonstration --scene all --seed 20261209
 --summary ne conserve que graine, résultats et nombre de preuves
 ```
 
@@ -33,8 +33,8 @@ Dans la console graphique : **Laboratoire → Parcours de soutenance**, sélecti
 
 ## Réserves à annoncées
 
-- Le choix du gabarit/hôte par le jury n'est pas encore paramétrable dans ce parcours automatique.
+- Gabarit jury : `--flavor <nom>` / champ « Gabarit » du Laboratoire, appliqué aux créations des scènes 2+. Hôte de panne jury : `--fault-host <nom>` / champ « Hôte de panne » (scène 3) — l'évidence exige que l'hôte demandé soit bien celui de la VM créée ; sinon la scène échoue explicitement, sans substitution silencieuse.
 - La scène 6 déroule hypothétiquement un chemin du graphe, corrige réellement les politiques et revérifie analyse/simulateur ; elle n'exécute pas une exploitation opérationnelle ni un octroi effectif de droits.
-- L'arbre de ressources et les flux réseau dessinés restent des écarts F12.
-- Les lignes de facture ne sont pas ventilées par gabarit.
+- Arbre Locataire→Projet→Type→Ressource et topologie/flux sont présents (voir CONFORMITE-FINALE) ; réserve : l'arbre est reconstruit côté page, pas un proxy du modèle tableau.
+- Les lignes de facture sont ventilées par gabarit (paliers globaux, totaux inchangés, recalcul indépendant identique).
 - Aucune atomicité distribuée, aucun rollback global après erreur d'audit, aucun replay automatique d'effet incertain.

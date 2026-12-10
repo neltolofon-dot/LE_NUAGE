@@ -4,7 +4,7 @@
 
 - **Enseignant** : ADEBIYI Charbel G. Styv
 - **Années académiques** : 2026–2027
-- **Équipe locale** : Nel (architecture/contracts, F5-F10, F12, API, console, Chacal) et Steve (F1-F4, F11, moteur réel, hotes)
+- **Équipe locale identifiée** : TOLOFON Nelkaël (« Nel » — architecture/contrats, F5–F10, F12, API, console, Chacal) et EDJROSSE Steve (F1–F4, F11, moteur réel, `hotes`, support Windows de la PR #2). Le cahier des charges prévoit trois étudiants : le troisième membre n'est pas nommé dans les documents locaux et doit être complété par le groupe, sans attribution fictive.
 - **Version étalonnage** : Projet7_Nuage_de_Calavi_VERSION_ETUDIANT.pdf (non redistribué)
 - **Dépôt** : `/home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE`, branche `feat/security-console`
 
@@ -29,13 +29,13 @@ Le texte intégral a été extrait via `pdftotext -layout` et comparé au texte 
 | **F7** | API TCP loopback, HMAC canonique, bornes, nonces persistants, débit, idempotence | `api.protocol`, `api.tcp`, `api.real_tcp` | ✅ 44/44 Debug |
 | **F8** | Coffre AES-256-GCM, enveloppe par locataire, versions/rotation, IAM/audit | `core.secrets`, `api.real_tcp` | ✅ 44/44 Debug |
 | **F9** | Chaîne HMAC et tête authentifiée, anomalies, CSV protégé, déduplication | `core.audit`, `api.tcp` | ✅ 44/44 Debug |
-| **F10** | Mesures persistantes, quotas cumulés, paliers entiers, PDF, recalcul indépendant | `core.billing`, `api.real_tcp` | ✅ 44/44 Debug |
+| **F10** | Mesures persistantes, quotas cumulés, paliers entiers **par gabarit** (seuils globaux, totaux inchangés), PDF, recalcul indépendant | `core.billing`, `api.real_tcp` | ✅ 44/44 Debug + ASan |
 | **F11** | Pannes d'hôte/zone/liaison, perte/latence déterministes, chaos | `f11.chaos_generator`, `hotes.scenes` | ✅ 44/44 Debug |
 | **F12** | Console premium, Model/View/proxy, QPainter, éditeur/simulateur, dashboard | `console.preview`, `console.workflows` | ⚠️ Voir réserve |
 
 ### Réserves F1–F12
 
-- **F12** : Table de ressources plutôt qu'arbre hiérarchique ; flux réseau non dessinés ; IAM avancé non exhaustif. Branding et animations conservés. L'arbre hiérarchique et les flux réseau dessinés restent des écarts à combler pour la soutenance.
+- **F12** : arbre Locataire→Projet→Type→Ressource basculable avec le tableau ; topologie zones/hôtes/réseaux/groupes avec liens et flux évalués persistés ; assistant de règle structurée IAM dans l'éditeur JSON. Réserve : arbre reconstruit côté page (pas proxy du modèle tableau). Branding/design system conservés.
 - **S10 global** : non revendiqué (diagnostics TSan non qualifiés en suite complète).
 
 ## Sécurité — Matrice S1–S10
@@ -51,7 +51,7 @@ Le texte intégral a été extrait via `pdftotext -layout` et comparé au texte 
 | **S7** | Contrôle des ressources | Quotas cumulés, clients concurrents (`api.real_tcp`), débit/trames bornées (`api.tcp`) | Sérialisation serveur propriétaire ; pas de réservation distribuée multi-hôtes. |
 | **S8** | Entrées hostiles | JSON/UTF-8/profondeur/taille, politiques et CIDR hostiles (`api.protocol`, `api.tcp`, `f2.cidr`) | Pas de campagne fuzzing exhaustive revendiquée. |
 | **S9** | Audit | Altérations, localisation, suppression, mauvaise clé, CSV, corrélation (`core.audit`, `api.real_tcp`) | Pas d'immuabilité absolue ni fraîcheur externe. |
-| **S10** | Mémoire et concurrence | **Non validé** : Debug/ASan ciblés ok, TSan complet échoue (31/44) | Diagnostics TSan non qualifiés ; pas de suppression ni classement global en faux positifs. |
+| **S10** | Mémoire et concurrence | **Non validé** : Debug/ASan complets du freeze verts, TSan complet du freeze : 38/44, 6 échecs (`contracts.clock`, `api.tcp`, `api.real_tcp`, `api.console_api`, `console.preview`, `console.workflows`) | Diagnostics TSan non qualifiés ; pas de suppression ni classement global en faux positifs. |
 
 ## Sept scènes — Analyse détaillée
 
@@ -69,35 +69,34 @@ Le texte intégral a été extrait via `pdftotext -layout` et comparé au texte 
 
 ```sh
 # Build initiale vierge
-cmake -S . -B build-release-clean -DCMAKE_BUILD_TYPE=Debug -DNIMBUS_WERROR=ON -DNIMBUS_BUILD_TESTS=ON
-cmake --build build-release-clean -j3  # 150 commandes, 0 warning/erreur
+# Dossiers vierges du freeze (voir FINAL-VALIDATION pour les drapeaux ASan/TSan exacts)
 
 # Suite Debug finale
-cmake -S . -B build-final-debug -DCMAKE_BUILD_TYPE=Debug -DNIMBUS_WERROR=ON
-cmake --build build-final-debug -j2
-QT_QPA_PLATFORM=offscreen ctest --test-dir build-final-debug --output-on-failure  # 44/44
+cmake -S . -B build-freeze-debug -DCMAKE_BUILD_TYPE=Debug -DNIMBUS_WERROR=ON
+cmake --build build-freeze-debug -j2
+QT_QPA_PLATFORM=offscreen ctest --test-dir build-freeze-debug --output-on-failure  # 44/44
 
 # Suite ASan finale
-cmake --preset asan -B build-final-asan -DNIMBUS_WERROR=ON
-cmake --build build-final-asan -j2
+cmake --preset asan -B build-freeze-asan -DNIMBUS_WERROR=ON
+cmake --build build-freeze-asan -j2
 ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 QT_QPA_PLATFORM=offscreen \
-  ctest --test-dir build-final-asan --output-on-failure  # 44/44, fuites détectées
+  ctest --test-dir build-freeze-asan --output-on-failure  # 44/44, fuites détectées
 
 # Vérification TSan scène 1 (ciblée)
-cmake --preset tsan -B build-final-tsan -DNIMBUS_WERROR=ON
-cmake --build build-final-tsan -j2
+cmake --preset tsan -B build-freeze-tsan -DNIMBUS_WERROR=ON
+cmake --build build-freeze-tsan -j2
 TSAN_OPTIONS=halt_on_error=1 QT_QPA_PLATFORM=offscreen \
-  ctest --test-dir build-final-tsan -R demonstration.scene-1 --output-on-failure  # 0/1 TSan, sortie 8
+  ctest --test-dir build-freeze-tsan --output-on-failure  # 38/44, sortie 8, 6 échecs conservés (S10)
 
 # Chaîne complète scènes 1–4 sous ASan (CLI)
-./build-final-asan/demonstration/nimbus-demonstration --scene 1 --seed 20261209
-./build-final-asan/demonstration/nimbus-demonstration --scene 2 --seed 20261209
-./build-final-asan/demonstration/nimbus-demonstration --scene 3 --seed 20261209
-./build-final-asan/demonstration/nimbus-demonstration --scene 4 --seed 20261209  # 0 échec ASan
+./build-freeze-asan/demonstration/nimbus-demonstration --scene 1 --seed 20261209
+./build-freeze-asan/demonstration/nimbus-demonstration --scene 2 --seed 20261209
+./build-freeze-asan/demonstration/nimbus-demonstration --scene 3 --seed 20261209
+./build-freeze-asan/demonstration/nimbus-demonstration --scene 4 --seed 20261209  # 0 échec ASan
 
 # Publication code
 git push origin HEAD:feat/security-console  # sortie 0
-git ls-remote origin feat/security-console | grep 233ed35  # confirmé distant
+git ls-remote origin feat/security-console  # comparer au SHA du freeze b8a3a04 puis au commit de documentation
 
 # Publications documentation (push séparé)
 # Voir FINAL-VALIDATION.md pour la procédure exacte
@@ -120,7 +119,7 @@ git ls-remote origin feat/security-console | grep 233ed35  # confirmé distant
 
 ## Conclusion
 
-Nimbus est un système de contrôle pédagogique d'Harmattan Cloud implémentant des ressources entièrement simulées, une exécution locale et une démonstration hors ligne. Aucun hyperviseur, conteneur réel ou service tiers n'est appelé à l'exécution. Le code `233ed35` sur `feat/security-console` représente l'état audité final de cette itération, avec des réserves explicites (S10 TSan, F12 écarts) à annoncer lors de la soutenance.
+Nimbus est un système de contrôle pédagogique d'Harmattan Cloud implémentant des ressources entièrement simulées, une exécution locale et une démonstration hors ligne. Aucun hyperviseur, conteneur réel ou service tiers n'est appelé à l'exécution. Le code `b8a3a04` sur `feat/security-console` représente l'état audité final de cette itération, avec des réserves explicites (S10 TSan, F12 écarts) à annoncer lors de la soutenance.
 
 La prochaine étape consiste en l'oral (10 min), la simulation (20 min) et les questions (15 min), avec deux machines ou un secours rejouable hors réseau. Les preuves versionnées (logs, captures Qt hors écran, statuts) sont conservées dans `docs/evidence/final/`.
 

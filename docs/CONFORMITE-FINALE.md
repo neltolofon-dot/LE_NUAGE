@@ -1,12 +1,11 @@
 # Document de Conformité Finale — Nimbus
 
 **Reprise du 10 décembre 2026 depuis `9404389`**, sur `feat/security-console`.
-Aucune fusion vers `main` ni de la PR #2. Le cahier source a été relu intégralement :
+La PR #2 de Steve est fusionnée dans `feat/security-console` (`46247b0`) ; aucune fusion vers `main` (`1e555e9` distant) dans ce lot. Le cahier source a été relu intégralement :
 extraction fraîche du PDF comparée au texte local par `cmp` (sortie 0). Le PDF n'est pas
 redistribué.
 
-Code final de ce lot : `233ed3587c92419fd0112c96abdc03d968aa1afd`.
-(fonctionnalités `8cc1b3b`, diagnostics/clefs `566393f`, nettoyage `233ed35`).
+Code du freeze : `b8a3a04ff27299ff5580312af51f4bcc7aca9b6f` (sur le merge PR #2 `46247b0` et les documents `2a59f24`). Historique : `8cc1b3b`, `566393f`, nettoyage OpenSSL `233ed35`.
 
 ## Statut global
 
@@ -27,9 +26,9 @@ explicites ci-dessous doivent être annoncées lors de la soutenance.
 | **F7** | TCP loopback, HMAC canonique, bornes, nonces, débit, idempotence | ✅ 44/44 Debug | Pas de TLS ; débit en mémoire ; résultat connu/audit différé distinct d'effet incertain. |
 | **F8** | Coffre AES-256-GCM, enveloppe par locataire, versions/rotation | ✅ 44/44 Debug | Clés externes à conserver ; pas d'effacement de version. |
 | **F9** | Chaîne HMAC et tête authentifiée, anomalies, CSV protégé | ✅ 44/44 Debug | Clé externe nécessaire ; l'historique ne prouve pas sa propre fraîcheur après restauration. |
-| **F10** | Mesures persistantes, quotas cumulés, paliers entiers, recalcul séparé | ✅ 44/44 Debug | Gabarit conservé dans les mesures, lignes regroupées par métrique ; pas de transaction distribuée. |
+| **F10** | Mesures persistantes, quotas cumulés, paliers entiers **par gabarit**, recalcul séparé | ✅ 44/44 Debug + ASan | Ventilation par gabarit à totaux inchangés ; pas de transaction distribuée mesure/moteur/audit. |
 | **F11** | Pannes d'hôte/zone/liaison, perte/latence déterministes | ✅ 44/44 Debug | Pas de vraie virtualisation ni simulation détaillée des paquets. |
-| **F12** | Console premium, Model/View/proxy, QPainter, éditeur/simulateur | ⚠️ Voir réserve F12 | Table de ressources plutôt qu'arbre hiérarchique ; flux réseau non dessinés ; IAM avancé non exhaustif. |
+| **F12** | Console premium, Model/View/proxy, QPainter, éditeur/simulateur, arbre hiérarchique, topologie liens/flux | ✅ 44/44 Debug + ASan (voir réserve) | Arbre reconstruit côté page (pas proxy du tableau) ; éditeur IAM JSON + assistant structuré. |
 
 ## Matrice de sécurité S1–S10
 
@@ -44,7 +43,7 @@ explicites ci-dessous doivent être annoncées lors de la soutenance.
 | **S7** | Quotas cumulés, clients concurrents, débit/trames bornées | Sérialisation du serveur propriétaire ; pas de réservation distribuée multi-hôtes. |
 | **S8** | JSON/UTF-8/profondeur/taille, politiques et CIDR hostiles | Pas de campagne exhaustive de fuzzing revendiquée. |
 | **S9** | Altérations, localisation, suppression, mauvaise clé, CSV, corrélation | Pas d'immuabilité absolue ni de fraîcheur externe. |
-| **S10** | **Non validé** : Debug/ASan ciblés ok, TSan complet échoue (31/44) | Diagnostics TSan non qualifiés ; fuite OpenSSL reproduite puis corrigée sur périmètre ciblé. Aucune suppression ni classement global en faux positifs. |
+| **S10** | **Non validé** : Debug/ASan ciblés ok, TSan complet du freeze : 38/44, 6 échecs (`contracts.clock`, `api.tcp`, `api.real_tcp`, `api.console_api`, `console.preview`, `console.workflows`) | Diagnostics TSan non qualifiés ; fuite OpenSSL reproduite puis corrigée sur périmètre ciblé. Aucune suppression ni classement global en faux positifs. |
 
 ## Sept scènes — résultats exécutés
 
@@ -62,43 +61,37 @@ explicites ci-dessous doivent être annoncées lors de la soutenance.
 
 | Configuration | Tests | Résultat | Temps |
 |---|---|---|---|
-| Debug (vierge) | 150 commandes `-Wall -Wextra -Werror` | 0 avertissement/erreur | — |
-| Debug | 44/44 CTest | Sortie 0 | 127.22 s |
-| ASan (vierge) | 150 commandes `-Wall -Wextra -Werror` | 0 avertissement/erreur | — |
-| ASan | 44/44 CTest | Sortie 0, détection fuites | 308.59 s |
-| Tsan ciblé | Scène 1 | 0/1, sortie 8 | 0.26 s |
-| Tsan complet | 44 tests | 8 échecs (Qt-internal) | 114.17 s |
+| Debug (vierge) | build `-Wall -Wextra -Werror` | 0 avertissement/erreur | — |
+| Debug (`build-freeze-debug`) | 44/44 CTest | Sortie 0 | dossiers vierges, contention comprise |
+| ASan (vierge) | build `-Wall -Wextra -Werror` | 0 avertissement/erreur | — |
+| ASan (`build-freeze-asan`, fuites) | 44/44 CTest | Sortie 0 | dossiers vierges, contention comprise |
+| TSan complet (`build-freeze-tsan`) | 44 tests | **38/44, sortie 8, 6 échecs** nommés en S10 | dossiers vierges ; les 8 `demonstration.*` passent |
+| Scènes 1–7 séparées + chaîne, hors connexion, SIGKILL | voir DEMO-JURY | sorties 0 | graine 20261209 |
 
 ## Réserves pour la soutenance
 
-- **S10 non validé** : la suite TSan complète échoue (8/44 échecs sont des races Qt-internes non résolubles sans modifier Qt ; les autres concernent notre code mais sont isolés).
-- **F12 partiel** : écarts arbre hiérarchique, flux réseau dessinés, branding/animations conservés.
+- **S10 non validé** : la suite TSan complète échoue (résumés dans glib/Qt non instrumentées, piles traversant le cycle de vie des threads du projet : ni courses projet ni faux positifs démontrés).
+- **F12** : arbre hiérarchique et flux dessinés présents au freeze ; réserve résiduelle = modèle d'arbre reconstruit côté page et éditeur IAM encore textuel (validation en direct + assistant). Branding/animations conservés.
 - **S10 global** : ne pas revendiquer une conformité mémoire/concurrence universelle.
 - **Scène 6** : simulation hypothétique fondée sur graphe réel, sans exploitation opérationnelle ni élévation effective.
 - **PDF tiers** : rapport papier, PowerPoint, troisième membre, seconde machine et répétition physique hors réseau restent à établir par le groupe.
-- **Aucune fusion vers main** ni la PR #2 n'a été effectuée dans ce lot.
-- **Code `233ed35`** poussé sur `feat/security-only` avec `git ls-remote` confirmé.
+- **PR #2 fusionnée** (`46247b0`) dans `feat/security-console` ; aucune fusion vers `main` (`1e555e9`) dans ce lot.
+- **Code `b8a3a04`** poussé sur `feat/security-console` avec `git ls-remote` confirmé.
 
 ## Commandes de validation
 
 ```sh
-# Build vierge Debug
-cmake -S . -B build-release-clean -DCMAKE_BUILD_TYPE=Debug -DNIMBUS_WERROR=ON -DNIMBUS_BUILD_TESTS=ON
-cmake --build build-release-clean -j3
-# Tous les résultats 0, aucune chaîne warning:/error:
-
-# Build Debug final
-cmake -S . -B build-final-debug -DCMAKE_BUILD_TYPE=Debug -DNIMBUS_WERROR=ON -DNIMBUS_BUILD_TESTS=ON
-cmake --build build-final-debug -j2
-QT_QPA_PLATFORM=offscreen ctest --test-dir build-final-debug --output-on-failure  # 44/44
-
-# Build ASan final
-cmake --preset asan -B build-final-asan -DNIMBUS_WERROR=ON
-cmake --build build-final-asan -j2
+# Dossiers vierges du freeze — voir FINAL-VALIDATION.md pour les commandes intégrales
+cmake -S . -B build-freeze-debug -DCMAKE_BUILD_TYPE=Debug -DNIMBUS_WERROR=ON -DNIMBUS_BUILD_TESTS=ON
+cmake --build build-freeze-debug -j"$(nproc)"
+QT_QPA_PLATFORM=offscreen ctest --test-dir build-freeze-debug --output-on-failure  # 44/44
+cmake -S . -B build-freeze-asan -DCMAKE_BUILD_TYPE=Debug -DNIMBUS_WERROR=ON -DNIMBUS_BUILD_TESTS=ON \
+  -DCMAKE_CXX_FLAGS="-fsanitize=address -fno-omit-frame-pointer -fno-sanitize-recover=all" \
+  -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address"
+cmake --build build-freeze-asan -j"$(nproc)"
 ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 QT_QPA_PLATFORM=offscreen \
-  ctest --test-dir build-final-asan --output-on-failure  # 44/44
-
-# Vérifier code final
-git log --oneline -1  # doit afficher 233ed35...
-git ls-remote origin feat/security-console | grep 233ed35  # confirmé distant
+  ctest --test-dir build-freeze-asan --output-on-failure  # 44/44
+ctest --test-dir build-freeze-debug -N  # 44 tests, même liste qu'ASan/TSan
+git log --oneline -2  # b8a3a04 (code du freeze) après 46247b0/2a59f24
+git ls-remote origin feat/security-console
 ```

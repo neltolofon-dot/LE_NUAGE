@@ -4,8 +4,11 @@ Plan de contrôle pédagogique d’Harmattan Cloud : ressources entièrement sim
 
 > **Moteur réel relié à l'API locale, IAM, audit, coffre, analyseur et facturation.** Console premium, marque et animations intégralement locales ; échanges via `IApiClient` et TCP signé. La reprise journalisée des contrôleurs est implémentée, sans transaction distribuée ni reprise automatique des effets incertains. État de livraison, preuves et limites : [validation finale](docs/FINAL-VALIDATION.md), [intégration](docs/INTEGRATION-ENGINE.md) et [progression](docs/PROGRESS-NEL.md).
 
-**Release universitaire non certifiée : S10 reste bloquant.** Les parcours
-métier et le build strict ne remplacent pas une validation mémoire/concurrence
+**Release universitaire non certifiée : S10 reste bloquant.** Au freeze
+(`b8a3a04`, sur le merge de la PR #2 `46247b0` dans `feat/security-console`) :
+Debug 44/44 et ASan 44/44 depuis des dossiers vierges, TSan 38/44 (6 échecs
+conservés, ni courses projet ni faux positifs démontrés). Les parcours métier
+et le build strict ne remplacent pas une validation mémoire/concurrence
 complète ; les diagnostics et résultats négatifs restent publiés dans le rapport.
 
 ## Dépendances

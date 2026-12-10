@@ -1,0 +1,3 @@
+PASS: SIGKILL after acknowledged mutation and nonzero invoice
+PASS: real host restart, resource IDs, tick, billing and retry without duplicate effect
+PASS: disposable profile removed; no credentials logged

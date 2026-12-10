@@ -1,26 +1,21 @@
 # Validation finale — Nimbus
 
-Reprise du 10 décembre 2026 depuis
-`940438999605f1a0e0e7e77331ed9ba9333f17fd`, sur `feat/security-console`.
-Aucune fusion vers `main` ni de la PR #2. Le cahier source a été relu
-intégralement : extraction fraîche du PDF comparée au texte local par `cmp`
-(sortie 0). Le PDF n'est pas redistribué.
+**Release freeze du 10 décembre 2026**, sur `feat/security-console`.
+La PR #2 de Steve (support Windows/MinGW + dossier de défense
+`docs/soutenance/`) est **fusionnée** dans cette branche au commit de merge
+`46247b0` (via `7671aa2`), puis les documents de soutenance `2a59f24`.
+Le code du freeze est `b8a3a04ff27299ff5580312af51f4bcc7aca9b6f`
+(par-dessus `46247b0`/`2a59f24`) ; ce commit de documentation le suit.
+`main` distant reste à `1e555e9` : aucune fusion vers `main` dans ce lot.
+Le cahier source a été relu intégralement : extraction fraîche du PDF
+comparée au texte local par `cmp` (sortie 0). Le PDF n'est pas redistribué.
 
-Code final de ce lot : `233ed3587c92419fd0112c96abdc03d968aa1afd`.
-Historique : fonctionnalités `8cc1b3b`, diagnostics/clefs indépendantes `566393f`,
-nettoyage OpenSSL `233ed35`.
-Publication du code : `git push origin HEAD:feat/security-console`, sortie 0
-(`9404389..233ed35`), puis `git ls-remote` confirme `233ed35` sur la branche.
-La documentation et les preuves sont livrées par le commit de documentation
-suivant, poussé et vérifié séparément. Aucune fusion vers `main` ou la PR #2.
-
-Les matrices distinguent réalisation,
-preuves exécutées et limites ; une couverture de tests n'établit pas une
-conformité universelle. **Cette livraison ne revendique pas une conformité
-universitaire intégrale** : les réserves des scènes et de F12 restent explicites.
-**S10 reste bloquant** : la dernière suite TSan complète échoue, sans suppression
-des rapports. Les premiers passages ASan verts ne remplacent pas les échecs
-ultérieurs ni les vérifications du correctif OpenSSL.
+Les matrices distinguent réalisation, preuves exécutées et limites ; une
+couverture de tests n'établit pas une conformité universelle. **Cette
+livraison ne revendique pas une conformité universitaire intégrale.**
+**S10 reste bloquant** : la suite TSan complète du freeze échoue sur
+6 tests (38/44), sans suppression des rapports et **sans qualifier ces
+diagnostics de faux positifs** (voir « Diagnostic mémoire et concurrence »).
 
 ## Matrice F1–F12
 
@@ -35,9 +30,9 @@ ultérieurs ni les vérifications du correctif OpenSSL.
 | F7 | TCP loopback, HMAC canonique, bornes, nonces persistants, débit, idempotence ; `api.protocol`, `api.tcp`, `api.real_tcp` | Pas de TLS ; débit en mémoire ; résultat connu/audit différé distinct d'effet incertain. |
 | F8 | Coffre AES-256-GCM, enveloppe par locataire, versions/rotation, IAM et audit ; `core.secrets`, `api.real_tcp` | Clés externes à conserver ; pas d'effacement de version. |
 | F9 | Chaîne HMAC et tête authentifiée, anomalies, CSV protégé ; `core.audit`, `api.tcp` | Ancienne copie complète valide indétectable sans ancre externe de fraîcheur. |
-| F10 | Mesures persistantes dédupliquées, quotas cumulés, paliers entiers, PDF, recalcul séparé sans `invoice` ; `core.billing`, `api.real_tcp` | Gabarit conservé dans les mesures, mais lignes facturées regroupées par métrique ; pas de transaction distribuée mesure/moteur/audit. |
+| F10 | Mesures persistantes dédupliquées, quotas cumulés, paliers entiers **par gabarit** (seuils globaux, unités entières revendiquées par gabarit en ordre lexicographique déterministe), PDF, recalcul séparé sans `invoice` ; `core.billing` (`invoiceGroupsByTemplateWithoutChangingTotals`), `api.real_tcp` | Pas de transaction distribuée mesure/moteur/audit ; le détail par gabarit est une ventilation de présentation, les totaux `subtotal`/`tax`/`total` sont inchangés. |
 | F11 | Pannes d'hôte/zone/liaison, perte/latence et charge déterministes ; `f11.chaos_generator`, `hotes.scenes`, `api.real_tcp` | Pas de vraie virtualisation ni de simulation détaillée des paquets. |
-| F12 | Console premium, Model/View/proxy, QPainter, éditeur/simulateur, dashboard, services async ; `console.preview`, `console.workflows` | Table de ressources plutôt qu'arbre hiérarchique ; flux réseau non dessinés ; IAM avancé non exhaustif. Branding et animations conservés. |
+| F12 | Console premium, Model/View/proxy, QPainter, éditeur/simulateur, dashboard, services async ; **arbre Locataire→Projet→Type→Ressource** (`PagesResources::rebuildTree`, filtré par `ResourceFilter::accepts`) basculable avec le tableau ; **topologie zones/hôtes/réseaux/groupes/liens VM→hôte, VM→groupe, réseau→VM et flux évalués persistés** (`api_flows`, `/snapshot` `nodes`/`links`/`flows`) ; animation `pulse` des réparations ; assistant de règle structurée IAM ; `console.preview`, `console.workflows` | L'arbre est un `QStandardItemModel` reconstruit côté page (pas un proxy sur le modèle tableau) ; l'éditeur IAM reste un document JSON validé, l'assistant y insère une règle sans l'écraser ; branding/design system conservés. |
 
 ## Matrice S1–S10
 
@@ -52,7 +47,7 @@ ultérieurs ni les vérifications du correctif OpenSSL.
 | S7 | Quotas cumulés et clients concurrents (`api.real_tcp`), débit/trames bornés (`api.tcp`) | Sérialisation du serveur propriétaire, pas de réservation distribuée multi-hôtes. |
 | S8 | JSON/UTF-8/profondeur/taille, politiques et CIDR hostiles (`api.protocol`, `api.tcp`, `f2.cidr`) | Pas de campagne exhaustive de fuzzing revendiquée. |
 | S9 | Altérations/localisation, suppression, mauvaise clé, CSV et corrélation (`core.audit`, `api.real_tcp`) | Pas d'immuabilité absolue ni de fraîcheur externe. |
-| S10 | Debug, ASan/fuites, concurrence et TSan réellement exécutés : résultats ci-dessous | Non validé : diagnostics TSan non qualifiés ; fuite OpenSSL reproduite puis corrigée sur le périmètre ciblé. |
+| S10 | Debug et ASan/fuites complets du freeze réussis ; TSan complet exécuté : **38/44**, 6 échecs (`contracts.clock`, `api.tcp`, `api.real_tcp`, `api.console_api`, `console.preview`, `console.workflows`), sortie 8 | **Non validé** : diagnostics non qualifiés (ni courses démontrées dans le code projet, ni faux positifs démontrés) ; fuite OpenSSL antérieure corrigée par `CryptoThreadScope` (`233ed35`) et non reproduite sous ASan au freeze. |
 
 ## Sept scènes et parcours de soutenance
 
@@ -65,8 +60,8 @@ simulation, correction des politiques et factures passent ensuite par
 | Scène | Contrôles réellement exécutés | Réserve |
 |---|---|---|
 | 1 — Ouverture | Deux locataires, CIDR distincts, IP sans collision, groupes persistants attachés aux VM, refus par défaut, entrée puis retour stateful, snapshots et audit | Provisionnement des locataires hors TCP ; topologie de la fixture montrée en preuve, pas substituée à la page Topologie active. |
-| 2 — Premiers clients | Deux clients TCP concurrents, création par locataire, aperçu expliqué et anti-affinité appliquée, refus capacité/quota sans nouvel effet | Effets serveur sérialisés ; gabarit/contrainte prédéfinis, pas sélection interactive du jury. |
-| 3 — Panne/réparation | VM prioritaire sans zone imposée, hôte indisponible et replacement, retour de l'hôte puis panne de zone, réparation hors zone morte, désiré préservé | Hôte choisi par la fixture ; les contraintes de zone des autres VM ne sont pas violées pour fabriquer un succès. |
+| 2 — Premiers clients | Deux clients TCP concurrents, création par locataire, aperçu expliqué et anti-affinité appliquée, refus capacité/quota sans nouvel effet ; gabarit jury via `--flavor`/champ Laboratoire appliqué aux créations (`evidence` « Jury-selected flavor ») | Effets serveur sérialisés ; la contrainte d'anti-affinité reste fixée par la fixture. |
+| 3 — Panne/réparation | VM prioritaire sans zone imposée, hôte indisponible et replacement, retour de l'hôte puis panne de zone, réparation hors zone morte, désiré préservé ; hôte jury via `--fault-host`/champ Laboratoire : l'évidence « Jury-selected fault host » exige `requested == hôte réel de la VM`, sinon la scène échoue explicitement (aucune cible automatique substituée en silence) | Sans paramètre, l'hôte est choisi automatiquement ; les contraintes de zone des autres VM ne sont pas violées pour fabriquer un succès. |
 | 4 — Pic de charge | Montée/descente, minimum stable, vague malsaine, rollback automatique vers v1 | Horloge simulée, aucune charge système ou ressource cloud réelle. |
 | 5 — Laboratoire local | Refus de rejeu/signature fautive/expiration, absent et étranger uniformes, énumération et alerte corrélée à loopback | Requêtes fixes contre la fixture autorisée, pas de cible externe ; pas d'orchestration offensive générale. |
 | 6 — Privilèges | Trois familles distinctes, étapes/politiques/correction renvoyées par le graphe, simulateur avant/après, correction réelle, zéro chemin restant | Simulation hypothétique explicite ; l'exploitation effective décrite dans la scène originale n'est pas revendiquée. |
@@ -82,10 +77,11 @@ placement ; une égalité des résumés ne démontre pas l'identité de tous les
 placements d'une course TCP.
 
 ```sh
-./build-final-debug/demonstration/nimbus-demonstration --scene 1 --seed 20261209
-./build-final-debug/demonstration/nimbus-demonstration --scene all --seed 20261209
-./build-final-debug/demonstration/nimbus-demonstration --scene all --seed 20261209 --summary
-python3 scripts/verify-host-restart.py --binary build-final-debug/nimbus-api/nimbus-api-server
+./build-freeze-debug/demonstration/nimbus-demonstration --scene 1 --seed 20261209
+./build-freeze-debug/demonstration/nimbus-demonstration --scene 1 --seed 20261209 --flavor jury-100m-128MiB
+./build-freeze-debug/demonstration/nimbus-demonstration --scene 3 --seed 20261209 --fault-host <hôte-réel-de-la-vm>
+./build-freeze-debug/demonstration/nimbus-demonstration --scene all --seed 20261209 --summary
+python3 scripts/verify-host-restart.py --binary build-freeze-debug/nimbus-api/nimbus-api-server
 ```
 
 Remplacer `1` par n'importe quelle scène `1..7`. Dans la console, ouvrir
@@ -95,39 +91,50 @@ Les preuves détaillées sont accessibles en infobulle, sans clés ni jetons.
 
 ## Commandes et résultats
 
-Environnement : Linux x86_64, GCC 14.2, CMake 3.31.6, Qt 6.8.2,
-OpenSSL 3.5.10. Journaux de travail :
-`/tmp/opencode/nimbus-final-evidence/`.
+Environnement du freeze : Linux x86_64, GCC 14.2, CMake 3.31.6, Qt 6.8.2, OpenSSL 3.5.10 (bibliothèques système, non reconstruites avec instrumentation).
 
 ```sh
-cmake -S . -B build-release-clean -DCMAKE_BUILD_TYPE=Debug -DNIMBUS_WERROR=ON -DNIMBUS_BUILD_TESTS=ON
-cmake --build build-release-clean -j3
-cmake -S . -B build-final-debug -DCMAKE_BUILD_TYPE=Debug -DNIMBUS_WERROR=ON -DNIMBUS_BUILD_TESTS=ON
-cmake --build build-final-debug -j2
-QT_QPA_PLATFORM=offscreen ctest --test-dir build-final-debug --output-on-failure
-cmake --preset asan -B build-final-asan -DNIMBUS_WERROR=ON
-cmake --build build-final-asan -j2
+# Dossiers vierges du freeze (mêmes drapeaux que les presets asan/tsan)
+cmake -S . -B build-freeze-debug -DCMAKE_BUILD_TYPE=Debug -DNIMBUS_WERROR=ON -DNIMBUS_BUILD_TESTS=ON
+cmake --build build-freeze-debug -j"$(nproc)"
+QT_QPA_PLATFORM=offscreen ctest --test-dir build-freeze-debug --output-on-failure
+cmake -S . -B build-freeze-asan -DCMAKE_BUILD_TYPE=Debug -DNIMBUS_WERROR=ON -DNIMBUS_BUILD_TESTS=ON \
+  -DCMAKE_CXX_FLAGS="-fsanitize=address -fno-omit-frame-pointer -fno-sanitize-recover=all" \
+  -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address"
+cmake --build build-freeze-asan -j"$(nproc)"
 ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 QT_QPA_PLATFORM=offscreen \
-  ctest --test-dir build-final-asan --output-on-failure
-cmake --preset tsan -B build-final-tsan -DNIMBUS_WERROR=ON
-cmake --build build-final-tsan -j2
-TSAN_OPTIONS=halt_on_error=1 QT_QPA_PLATFORM=offscreen \
-  ctest --test-dir build-final-tsan --output-on-failure
+  ctest --test-dir build-freeze-asan --output-on-failure
+cmake -S . -B build-freeze-tsan -DCMAKE_BUILD_TYPE=Debug -DNIMBUS_WERROR=ON -DNIMBUS_BUILD_TESTS=ON \
+  -DCMAKE_CXX_FLAGS="-fsanitize=thread -fno-omit-frame-pointer" \
+  -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=thread"
+cmake --build build-freeze-tsan -j"$(nproc)"
+QT_QPA_PLATFORM=offscreen ctest --test-dir build-freeze-tsan --output-on-failure
+# Sept scènes + hôte autonome, séparément puis enchaînées
+./build-freeze-debug/demonstration/nimbus-demonstration --scene all --seed 20261209 --summary
+./build-freeze-debug/hotes/hotes --scene all --seed 20261209
+python3 scripts/verify-host-restart.py --binary build-freeze-debug/nimbus-api/nimbus-api-server
+# Hors connexion : namespace réseau, seul loopback relevé
+unshare -Urn sh -c 'ip link set lo up; ./build-freeze-debug/demonstration/nimbus-demonstration --scene all --seed 20261209 --summary'
 ```
 
-| Contrôle | Résultat final | Preuve versionnée |
-|---|---|---|
-| Dossier initialement vierge (`build-release-clean`), puis reconstruction du dernier état | sorties 0, 150 entrées de compilation portant toutes `-Wall -Wextra -Werror`, aucun `warning:`/`error:` | [configuration](evidence/final/clean-config.log), [compilation initiale](evidence/final/clean-build.log), [contrôle des drapeaux](evidence/final/clean-flags-check.txt), [reconstruction](evidence/final/cleanup-clean-build.log) |
-| Dernier CTest Debug complet, avant nettoyage OpenSSL | **44/44**, sortie 0, **134,46 s** | [journal complet](evidence/final/debug-ctest.log) |
-| Configuration ASan et compilation du dernier état | configuration et build sorties 0, reconstruction incrémentale sans `warning:`/`error:` ; l'unique dossier créé vierge et compilé intégralement (150 commandes) est le Debug ci-dessus | [configuration](evidence/final/asan-config.log), [compilation](evidence/final/asan-build.log) |
-| Dernier ASan complet, avant nettoyage OpenSSL | **40/44**, sortie **8**, **569,43 s** ; fuites dans chaîne/scènes 2, 4, 6 | [journal complet](evidence/final/asan-ctest.log) |
-| Dernier TSan complet | **31/44**, sortie **8**, **114,17 s**, 13 tests en échec | [journal complet](evidence/final/tsan-ctest.log) |
-| Après correctif OpenSSL : périmètre modifié Debug | **10/10**, sortie 0, **86,73 s** | [contrôle ciblé](evidence/final/cleanup-debug-tests.log) |
-| Après correctif OpenSSL : périmètre modifié ASan/fuites | **10/10**, sortie 0, **170,80 s**, puis scène 6 répétée trois fois avec piles profondes : sorties 0 | [contrôle ciblé](evidence/final/cleanup-asan-tests.log), [statuts](evidence/final/crypto-cleanup-status.txt) |
-| TSan après correctif : scène 1 | **0/1**, sortie **8**, **0,26 s** ; diagnostic de transfert de `port` persistant | [contrôle ciblé](evidence/final/cleanup-tsan-test.log) |
-| Sept scènes séparées et chaîne | Après correctif, les huit tests de démonstration passent en Debug et ASan/fuites, avec les deux tests GUI ; les échecs complets précédents restent conservés | Journaux ciblés et complets, sans inventer une nouvelle suite globale |
-| GUI | `console.preview` et `console.workflows` inclus et réussis ; widgets/TCP réels, fermeture pendant une chaîne | Journaux CTest et captures |
-| Hors Internet + arrêt brutal | Sept scènes puis hôte autonome, **sortie globale 0**, dans un namespace avec seulement loopback | [journal](evidence/final/offline-and-restart.log) |
+| Contrôle | Résultat du freeze (code `b8a3a04` sur `46247b0`) |
+|---|---|
+| Build Debug vierge (`build-freeze-debug`) | sortie 0, aucun `warning:`/`error:` sous `-Wall -Wextra -Werror` |
+| CTest Debug complet | **44/44**, sortie 0 |
+| Build ASan vierge (`build-freeze-asan`) | sortie 0, aucun `warning:`/`error:` |
+| CTest ASan complet (`detect_leaks=1:halt_on_error=1`) | **44/44**, sortie 0 |
+| Ensemble découvert | **44 tests dans les trois configurations**, même liste (`ctest -N`) |
+| Build TSan vierge (`build-freeze-tsan`) | sortie 0, aucun `warning:`/`error:` |
+| CTest TSan complet | **38/44**, sortie **8**, **6 échecs** : `contracts.clock`, `api.tcp`, `api.real_tcp`, `api.console_api`, `console.preview`, `console.workflows` |
+| Sept scènes séparées `--scene 1..7` et chaîne `--scene all` (graine 20261209) | toutes sortie 0 ; chaîne : 54+25+24+47+33+16+72 contrôles, 0 limitation |
+| `hotes --scene all` | sortie 0 |
+| Hors Internet (`unshare -Urn`, `ip link set lo up`) | chaîne des sept scènes sortie 0, loopback seul |
+| SIGKILL/redémarrage hôte autonome | sortie 0 : mutation acquittée, mêmes identifiants/tick/facture, retry sans double effet |
+| Console graphique | lancement hors écran maintenu en vie jusqu'au timeout de contrôle ; `console.preview` vert en Debug/ASan (rouge en TSan, voir S10) |
+
+Historique conservé (avant le freeze, ne pas confondre avec les résultats
+ci-dessus) : Debug 44/44 (134,46 s), ASan 40/44 puis correctif OpenSSL ciblé
+10/10, TSan 31/44/13 échecs — journaux dans `evidence/final/`.
 
 Les 35 tests préexistants sont conservés. Neuf entrées CTest sont ajoutées :
 `api.demo_boundaries`, `demonstration.all` et les sept scènes individuelles.
@@ -147,43 +154,28 @@ serveur du harnais. Le correctif ajoute un garde RAII
 après destruction des objets cryptographiques : worker serveur, clients async,
 thread CLI et worker GUI. Aucun `OPENSSL_cleanup()` global, aucune suppression
 LSan, aucun changement de générateur vers une source prévisible.
-Les vérifications ciblées post-correctif sont consignées séparément.
-Elles couvrent les huit tests de démonstration et les deux tests console, seuls
-consommateurs modifiés. Les 34 autres tests n'ont pas été supprimés ni altérés
-par ce correctif. **Les suites complètes Debug/ASan/TSan n'ont pas été relancées
-après ce dernier correctif** : les résultats complets précédents et les
-résultats ciblés ne sont pas fusionnés artificiellement en un nouveau 44/44.
+**État au freeze.** Depuis ce correctif, les transferts de fixtures ont été
+rendus observables par TSan (`std::promise`/`std::future` + mailbox protégée
+par mutex dans le Runner et les fixtures TCP/console ; suppression différée
+du thread d'authentification de la console). Les suites complètes du freeze
+ont été **relancées depuis des dossiers vierges** : Debug 44/44 et ASan
+44/44 (sortie 0), TSan 38/44 (sortie 8, 6 échecs). Les huit tests
+`demonstration.*` passent désormais sous TSan ; ils faisaient partie des
+13 échecs de l'historique.
 
-Commandes post-correctif (compilations sorties 0, sans diagnostic compilateur) :
+Au freeze, aucun `SUMMARY` TSan ne pointe dans un fichier source du projet :
+les résumés se situent dans `libglib` (eventfd/close), `libQt6Core`
+(`QWaitCondition`, `QArrayData::reallocateUnaligned`) et l'intercepteur
+`operator delete`. **Cela ne suffit pas à les déclarer faux positifs** :
+les piles traversent le cycle de vie des threads déclenché par le code du
+projet et les harnais (`QThread::create`, threads poolés de la console, thread
+« QtTest Watchdog » pour `contracts.clock`). Ni courses réelles dans le code
+projet ni faux positifs ne sont démontrés ; S10 reste bloquant et aucun
+diagnostic n'est masqué par une suppression.
 
-```sh
-cmake --build build-final-debug -j2
-QT_QPA_PLATFORM=offscreen ctest --test-dir build-final-debug -R '^(demonstration\.|console\.)' --output-on-failure
-cmake --build build-final-asan -j2
-ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 QT_QPA_PLATFORM=offscreen \
-  ctest --test-dir build-final-asan -R '^(demonstration\.|console\.)' --output-on-failure
-cmake --build build-final-tsan -j2
-TSAN_OPTIONS=halt_on_error=1 QT_QPA_PLATFORM=offscreen \
-  ctest --test-dir build-final-tsan -R '^demonstration.scene-1$' --output-on-failure
-cmake --build build-release-clean -j2
-```
-
-La compilation vierge précédente a été complétée par cette reconstruction des
-consommateurs du garde, sortie 0, sans avertissement. Aucun autre fichier de
-code n'a changé ensuite.
-
-TSan signale les échanges de champs/captures via
-`Qt::BlockingQueuedConnection` dans les fixtures API, GUI et Runner ; le Qt
-système est non instrumenté. Il signale aussi allocation/libération dans un
-worker QtGui non symbolisé. Cela ne suffit **ni à démontrer des courses réelles
-dans tous ces chemins, ni à les déclarer faux positifs**. Les 13 tests concernés
-sont `api.tcp`, `api.real_tcp`, `api.console_api`, les huit `demonstration.*`,
-`console.preview`, `console.workflows`.
-
-Prochaine étape S10 : qualifier les transferts avec une synchronisation C++
-explicitement observable par TSan et analyser QtGui avec symboles/dépendances
-instrumentées. Ne pas retirer les tests ni ajouter de suppression globale pour
-afficher un succès.
+Prochaine étape S10 : analyser ces cycles de vie avec des symboles Qt et/ou
+des dépendances instrumentées, sans retirer les tests ni ajouter de
+suppression globale pour afficher un succès.
 
 La sonde C++17 `std::thread` compilée avec `-fsanitize=thread -Werror`
 a été exécutée avec sortie 0. Ce résultat ne remplace pas les tests Nimbus.

@@ -826,3 +826,40 @@ ventilées par gabarit. Aucune atomicité distribuée, aucun rollback global apr
 erreur d'audit, aucun replay automatique d'un effet incertain.
 Rapport papier, PowerPoint, troisième membre, deuxième machine et répétition
 physique hors réseau restent à établir par le groupe, sans attribution fictive.
+
+
+## Release freeze — 10/12/2026 (suite)
+
+État distant vérifié avant freeze : `feat/security-console` à `2a59f24`
+(`git ls-remote` concordant), `main` distant inchangé à `1e555e9`.
+Intégration PR #2 confirmée dans l'historique : merge `46247b0`
+(Steve : support Windows/MinGW `ab9b0f7`, dossier `docs/soutenance/`,
+`docs/INSTALL-WINDOWS.md`) résolvant `7671aa2`, puis documents `2a59f24`.
+
+Code du freeze : `b8a3a04ff27299ff5580312af51f4bcc7aca9b6f` — sprint intégré
+(facturation par gabarit à totaux inchangés, arbre hiérarchique + topologie
+liens/flux persistés, options `--flavor`/`--fault-host`, assistant IAM
+structuré, fixtures synchronisées de façon observable par TSan), 19 fichiers.
+
+Validations du freeze, dossiers vierges (`build-freeze-debug|asan|tsan`),
+`-Wall -Wextra -Werror`, zéro `warning:`/`error:` en build :
+
+- Debug : **44/44**, sortie 0 ; liste CTest = 44.
+- ASan (`detect_leaks=1:halt_on_error=1`) : **44/44**, sortie 0 ; liste = 44.
+- TSan : **38/44**, sortie 8 ; échecs exacts : `contracts.clock`, `api.tcp`,
+  `api.real_tcp`, `api.console_api`, `console.preview`, `console.workflows`.
+  Aucun résumé dans les sources du projet ; piles dans glib/Qt traversant le
+  cycle de vie des threads du projet. Ni faux positifs ni courses projet
+  démontrés — S10 bloquant, aucune suppression.
+- Scènes 1–7 séparées et chaîne (`--seed 20261209 --summary`) : sorties 0
+  (54+25+24+47+33+16+72 contrôles) ; `hotes --scene all` : 0.
+- Hors connexion : `unshare -Urn` + `ip link set lo up` (sans relever loopback,
+  les scènes échouent : vérifié), chaîne sortie 0.
+- SIGKILL/redémarrage : sortie 0 (retry sans double effet).
+- Console : lancement hors écran maintenu jusqu'au timeout de contrôle.
+
+Documents réconciliés avec ces journaux : `FINAL-VALIDATION.md`, `README.md`,
+`DEMO-JURY.md`, `INSTALLATION-JURY.md`, `CONFORMITE-FINALE.md`,
+`RAPPORT-PROJET.md`, `SOUTENANCE.md` (SHA, PR #2 fusionnée, TSan 6 échecs,
+F10 par gabarit, F12 arbre/flux, contributions TOLOFON Nelkaël / EDJROSSE
+Steve, troisième membre non nommé localement). Aucune fusion vers `main`.

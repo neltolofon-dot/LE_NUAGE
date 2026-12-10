@@ -36,6 +36,34 @@ cmake --build --preset debug -j$(nproc)
 ctest --test-dir build-debug --output-on-failure
 ```
 
+## Windows (PR #2 de Steve, fusionnée `46247b0`)
+
+Guide dédié : [INSTALL-WINDOWS.md](INSTALL-WINDOWS.md) — MSYS2/MinGW-w64, Qt `mingw_64`
+(ne pas mélanger MSVC), Ninja, preset `windows-debug` :
+
+```powershell
+cmake --preset windows-debug
+cmake --build --preset windows-debug -j 8
+ctest --preset windows-debug
+```
+
+Résultats Windows historiques de la branche de Steve : 30/30 sur son périmètre
+d'alors ; le rejeu complet sur l'état intégré reste à faire sur une machine Windows.
+
+## Secours hors connexion (procédure de repli)
+
+1. **Avant la soutenance** : cloner le dépôt sur la machine de secours et y compiler
+   une fois (`build-freeze-debug`) avec les dépendances déjà installées ; copier aussi
+   les binaires (`nimbus-demonstration`, `hotes`, `nimbus-api-server`, `nimbus-console`)
+   et les journaux `--summary` du freeze dans le dossier de présentation.
+2. **Si le réseau tombe sur la machine principale** : basculer sur la machine de secours
+   déjà compilée ; aucun téléchargement n'est requis (dépendances système ou
+   `scripts/setup-local-deps.sh` déjà exécuté). Vérifier la boucle locale :
+   `ip link set lo up` dans un namespace `unshare -Urn` si ce mode est utilisé.
+3. **Si la compilation échoue sur place** : lancer les binaires précompilés copiés,
+   puis les sept scènes ; les preuves affichées restent celles réellement exécutées.
+   Ne jamais présenter un rejeu non exécuté comme un résultat du jour.
+
 ## Lancer les exécrables
 
 Depuis la racine :
@@ -50,18 +78,17 @@ Depuis la racine :
 ### Scènes intégrées, sur serveur TCP et services réels
 
 ```sh
-./build-final-debug/demonstration/nimbus-demonstration --scene all --seed 20261209
-./build-final-debug/demonstration/nimbus-demonstration --scene 3 --seed 20261209
+./build-freeze-debug/demonstration/nimbus-demonstration --scene all --seed 20261209
+./build-freeze-debug/demonstration/nimbus-demonstration --scene 3 --seed 20261209
 ```
 
 ### Hors Internet (démonstration locale)
 
 ```sh
-unshare -Urn  # namespace réseau isolé, loopback seulement
-./build-final-debug/nimbus-api/nimbus-api-server  # démarré dans le namespace
-./build-final-debug/demonstration/nimbus-demonstration --scene all --seed 20261209
+unshare -Urn sh -c 'ip link set lo up; ./build-freeze-debug/demonstration/nimbus-demonstration --scene all --seed 20261209 --summary'
+# Sans `ip link set lo up`, loopback est down dans le nouveau namespace et les scènes échouent (vérifié au freeze).
 # Sortie globale 0 ; GUI ciblée 3 slots QtTest
-python3 scripts/verify-host-restart.py --binary build-final-debug/nimbus-api/nimbus-api-server
+python3 scripts/verify-host-restart.py --binary build-freeze-debug/nimbus-api/nimbus-api-server
 ```
 
 ## Ports et clés privés
