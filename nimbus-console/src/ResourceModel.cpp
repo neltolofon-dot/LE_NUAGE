@@ -490,7 +490,7 @@ void TopologyWidget::paintEvent(QPaintEvent*) {
                        Qt::AlignLeft | Qt::AlignVCenter,
                        elide(QFontMetrics(nameFont), entry.label, int(box.width() - 32)));
             QFont detailFont = baseFont;
-            detailFont.setPixelSize(10);
+            detailFont.setPixelSize(11);
             p.setFont(detailFont);
             p.setPen(QColor(c.textSecondary));
             const QString kind = entry.kind.isEmpty() ? QStringLiteral("Ressource") : entry.kind;
@@ -500,9 +500,9 @@ void TopologyWidget::paintEvent(QPaintEvent*) {
                              QStringLiteral("%1 · %2").arg(kind, observedLabel(QString::number(entry.state))),
                              int(box.width() - 32)));
             QFont hostFont = detailFont;
-            hostFont.setPixelSize(9);
+            hostFont.setPixelSize(10);
             p.setFont(hostFont);
-            p.setPen(QColor(c.textTertiary));
+            p.setPen(QColor(c.textSecondary));
             QString placement = entry.host.isEmpty() ? QString() : QStringLiteral("hôte %1").arg(entry.host);
             if (!entry.cidr.isEmpty()) placement = placement.isEmpty()
                 ? QStringLiteral("CIDR %1").arg(entry.cidr)
@@ -513,7 +513,7 @@ void TopologyWidget::paintEvent(QPaintEvent*) {
                        elide(QFontMetrics(hostFont), placement, int(box.width() - 32)));
             if (!entry.flowText.isEmpty()) {
                 QFont flowFont = hostFont;
-                flowFont.setPixelSize(9);
+                flowFont.setPixelSize(10);
                 p.setFont(flowFont);
                 p.setPen(entry.flowAllowed ? QColor(c.success) : QColor(c.danger));
                 p.drawText(QRectF(box.left() + 12, box.top() + 49, box.width() - 20, 12),

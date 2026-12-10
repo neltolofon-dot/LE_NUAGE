@@ -581,12 +581,16 @@ void TopologyPage::testFlow() {
     const auto protocol = flowProtocol_->currentText();
     const auto port = protocol == QStringLiteral("icmp") ? 0 : flowPort_->value();
     if (api_.notify) api_.notify(QStringLiteral("Évaluation du flux par le moteur…"), false);
+    flowTest_->setEnabled(false);
+    flowTest_->setText(QStringLiteral("Évaluation…"));
     api_.call(QStringLiteral("POST"), QStringLiteral("/resources/%1/traffic").arg(selectedId_),
               QJsonObject{{QStringLiteral("ingress"), true},
                           {QStringLiteral("protocol"), protocol},
                           {QStringLiteral("port"), port},
                           {QStringLiteral("remote"), remote}},
               [this](QByteArray body, QString error) {
+                  flowTest_->setEnabled(true);
+                  flowTest_->setText(QStringLiteral("Tester le flux"));
                   if (!error.isEmpty()) {
                       if (api_.notify) api_.notify(error, true);
                       return;
