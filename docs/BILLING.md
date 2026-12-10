@@ -9,8 +9,9 @@ Implémentation : `nimbus-core/include/nimbus/core/billing/Metering.hpp`,
 Tous les montants et compteurs sont des entiers signés de 64 bits. Aucun
 `double`, aucune unité monétaire flottante, aucune conversion via virgule
 flottante. Chaque ligne est calculée en multipliant une quantité entière par un
-prix unitaire entier ; le débordement est détecté et ramené à la valeur maximale
-plutôt que de boucler silencieusement.
+prix unitaire entier ; les débordements d'agrégation, produit, sous-total,
+taxe et total sont refusés explicitement (`QuotaExceeded`), sans saturation
+silencieuse. Les quotas persistés mal typés ou négatifs sont refusés.
 
 Les quantités facturables sont obtenues par divisions entières :
 `cpuSeconds / 60`, `storageMiBSeconds / 3600`, `trafficMiB / 10`. Les restes
@@ -29,10 +30,13 @@ couvre locataire, période, lignes, sous-total, taxe et total.
 
 ## Recalcul indépendant
 
-`independentRecompute` additionne d'abord les quantités brutes des événements,
-puis applique les paliers globalement ; `invoice` calcule les lignes à partir
-des quantités agrégées. Les deux chemins produisent le même montant ou la
-méthode renvoie une erreur interne : une divergence n'est jamais masquée.
+`independentRecompute` n'appelle pas `invoice`. Depuis les événements bruts,
+il applique le tarif supérieur puis soustrait la remise du premier palier ;
+la taxe est calculée comme `sousTotal / 5`. `invoice` construit séparément les
+six lignes par paliers et calcule la taxe par quotient/reste sur 100.
+Les deux chemins contrôlent la période et les débordements. L'appelant compare
+leurs résultats ; les tests vérifient aussi des montants de référence explicites,
+les frontières de paliers et des mesures maximales.
 Ce contrôle ne remplace pas un audit comptable externe.
 
 ## Persistance et isolation

@@ -2,16 +2,17 @@
 
 ## État courant
 
-La section **Intégration fonctionnelle du 10/12/2026**, en fin de fichier,
-fait autorité pour la reprise. Les sections suivantes conservent les preuves
+La section **Livraison finale et préparation de soutenance — 10/12/2026**,
+en fin de fichier, et `FINAL-VALIDATION.md` font autorité pour la reprise.
+Les sections précédentes conservent les preuves
 historiques de chaque livraison, pas l'état courant de tous les raccordements.
 
 - **Branche** : `feat/security-console` exclusivement.
-- **Dernier commit publié** : `099cdadbfcde50c33f0d6c134d337c6bf94aecd4`
-  (fusion de la PR moteur `1e555e9`). Push et SHA distant vérifiés.
-- **F5/F7/F9 et intégration moteur livrés** ; F8 bibliothèque ajoutée après la
-  fusion. Validation commune : Debug 27/27, ASan 27/27, sorties 0,
-  aucun avertissement détecté. Voir les sections correspondantes ci-dessous.
+- **Code du lot final** : `233ed3587c92419fd0112c96abdc03d968aa1afd`.
+  Publication et référence distante : voir la dernière section.
+- **Dernières suites complètes** : Debug 44/44 (sortie 0), ASan/fuites 40/44
+  et TSan 31/44 (sorties 8). Après nettoyage OpenSSL : 10/10 ciblés Debug et
+  ASan/fuites, mais TSan ciblé 0/1. S10 non validé : `FINAL-VALIDATION.md`.
 - **Responsabilités** : F5, F6, F7, F8, F9, F10, F12, Chacal, architecture, documentation, intégration.
 
 ## F8 — coffre de secrets livré en bibliothèque
@@ -705,3 +706,123 @@ associations et de l’installation ; certaines opérations avancées passent pa
 des formulaires/JSON ciblés. Le rejeu F4 reste limité au monde moteur, sans
 facturation ; `api_commands.state0` reste en quarantaine ; pas de TSan, pas de
 Windows, sept scènes PDF non déclarées terminées. Aucune fusion vers `main`.
+
+## Livraison finale et préparation de soutenance — 10/12/2026
+
+Départ vérifié : `940438999605f1a0e0e7e77331ed9ba9333f17fd`,
+branche `feat/security-console`, arbre propre et tête distante alignée.
+Lecture intégrale du PDF via extraction fraîche, identique au texte local
+(`pdftotext -layout`, puis `cmp`, sortie 0), de DEMONSTRATION, REQUIREMENTS,
+ROADMAP, des suivis Nel/Steve et des contrats.
+
+### Travaux et propriétaires
+
+- `demonstration/**`, CMake racine : bibliothèque `nimbus-demo`, CLI,
+  sept scènes individuelles et chaîne sur une même fixture privée réelle.
+  IAM/audit/coffre/mesure/analyseur/moteur réels ; clients `IApiClient` et TCP,
+  pas de `FakeCloudEngine`. Secrets de fixture générés et jamais imprimés.
+  Entrées expurgées, décisions, états, audit et résumés rejouables.
+- `nimbus-api/{src,include}/RealCloudEngine.*`, `Server.cpp`,
+  `test_demo_boundaries.cpp`, CMake : contraintes F3 sur TCP, aperçu de
+  placement, règles F2 durables et trafic stateful attaché à une VM.
+  Accord Nel/Steve pour la table existante et le tag `nimbus/securityGroup`
+  confirmé explicitement par l'utilisateur. Aucun contrat partagé ni fichier
+  métier/schéma de Steve modifié. SQL préparé tenant-scopé, configuration
+  transactionnelle locale, trackers propres aux VM, connexions volatiles,
+  corruption des règles refusée avant évaluation.
+- `nimbus-api/tests/test_real_tcp.cpp` : huit clients simultanés, un seul effet
+  pour la même clé ; admissions distinctes cumulées sous quota, reprise sans
+  duplication ; réactivation depuis `Absent` contrôlée en CPU et nombre de VM.
+- `nimbus-core/{src,include}/billing/Metering.*`, `test_billing.cpp` :
+  recalcul sans `invoice`, formule indépendante, produits/sommes/taxe/total
+  vérifiés, corruption des quotas refusée, tests maximaux et frontières.
+- `nimbus-console/{src/PagesLab.cpp,include/nimbus/console/Pages.hpp}`,
+  CMake et `test_workflows.cpp` : carte de soutenance avec composants existants,
+  worker Qt, résultats réels et captures, fermeture de page sans blocage,
+  workers joints à l'arrêt. Branding, design system, assets et animations
+  existants préservés.
+- `scripts/verify-host-restart.py` : hôte autonome privé, SIGKILL après mutation
+  acquittée, redémarrage, mêmes ressources/tick/facture et retry sans double effet.
+- README, REQUIREMENTS, DEMONSTRATION, BILLING, PROTOCOL et
+  `FINAL-VALIDATION.md` : état réconcilié, procédures et limites explicites.
+
+Les corrections ont été déléguées par scopes disjoints, relues et réconciliées
+par l'orchestrateur avant les contrôles finaux. Le sous-agent des scènes ayant
+été interrompu, la reprise du harnais a été assurée par l'orchestrateur.
+
+### Preuves ciblées avant stabilisation
+
+- `core.billing` : 1/1, sortie 0, compilation `-Wall -Wextra -Werror`,
+  `/tmp/opencode/final-billing-{configure,build,ctest}.log`.
+- `api.demo_boundaries` : 1/1, sortie 0 (0,10 s), règles persistantes,
+  trackers isolés/reconfiguration/corruption ; logs
+  `/tmp/opencode/final-boundaries-persistent-{build,test}.log`.
+- `api.real_tcp` : 1/1, sortie 0 (4,74 s), concurrency et quotas ;
+  `/tmp/opencode/nimbus-final-evidence/concurrency-{build,test}.log`.
+- `console.workflows` ciblé : 1/1, sortie 0 ; dernier petit changement
+  « connexion finished avec contexte » réservé aux vérifications finales.
+- Chaîne réelle : sortie 0, graine `20261209`, sept rapports réussis,
+  269 enregistrements de preuves au total. Ce nombre inclut requêtes et
+  observations, ce n'est pas 269 propriétés indépendantes prouvées.
+  Log `/tmp/opencode/nimbus-final-evidence/demo-reconcile3-all.log`.
+
+Des essais intermédiaires ont échoué : limite serveur de fixture invalide,
+parseur de requête utilisé pour de grandes réponses, host/zone simultanément
+indisponibles sans cible de réparation et absence d'usage facturable en scène
+7 isolée. Ils ont été inspectés puis corrigés, pas déclarés positifs. L'audit
+initial d'une prétendue faille de réactivation a été réfuté par lecture du
+booléen d'admission et les régressions réelles ; aucun correctif injustifié
+n'a été appliqué à ce calcul.
+
+### Validation finale et publication
+
+Code final : `233ed3587c92419fd0112c96abdc03d968aa1afd`
+(fonctionnalités `8cc1b3b`, diagnostics/clefs `566393f`, nettoyage `233ed35`).
+Configuration/build Debug et ASan : sorties 0. Le dossier Debug créé vierge
+(`build-release-clean`) a compilé 150 commandes avec
+`-Wall -Wextra -Werror` ; la configuration ASan et ses reconstructions
+incrémentales n'émettent ni `warning:` ni `error:`. Un dossier ASan vierge
+complet n'est pas revendiqué dans ce lot.
+Premiers passages : Debug **44/44** (295,65 s), ASan/fuites **44/44**
+(308,59 s), sorties 0. Ces résultats ont été suivis de vérifications négatives
+et ne constituent pas le dernier état de qualification.
+Après durcissement des diagnostics/clefs : Debug **44/44** (134,46 s), sortie 0 ;
+ASan **40/44** (569,43 s) et TSan **31/44** (114,17 s), sorties 8.
+Les quatre échecs ASan surviennent après réussite métier, à la détection de fuites
+OpenSSL. Une pile détaillée reproduit 6 657 octets/43 allocations et remonte au
+DRBG créé par `randomNonce()` dans le worker du harnais. Un garde RAII de
+nettoyage par thread a été ajouté après ce diagnostic ; ses contrôles ciblés
+restent distincts de la dernière suite complète. Après correctif : compilation
+Debug/ASan/TSan et reconstruction du dossier initialement vierge, sorties 0 et
+aucun avertissement ; 10/10 ciblés Debug (86,73 s), 10/10 ASan/fuites (170,80 s),
+trois répétitions profondes de scène 6 réussies, sorties 0. TSan ciblé scène 1 :
+0/1, sortie 8, 0,26 s. Les trois suites complètes n'ont pas été répétées après
+ce dernier changement ; aucun nouveau « 44/44 complet » n'est inventé.
+Les treize échecs TSan concernent transferts Qt et un worker QtGui ; ni
+suppression, ni classement global en faux positifs n'ont été appliqués.
+Les journaux complets et captures réelles sont versionnés dans
+`docs/evidence/final/`. L'exécution hors Internet (namespace `unshare -Urn`,
+loopback seul, aucune route externe) passe la chaîne puis SIGKILL/redémarrage
+de l'hôte autonome, facture persistante et retry sans duplication : sortie 0.
+
+Commandes, résultats TSan, contrôles non exécutés et limites :
+`FINAL-VALIDATION.md`. Le code `233ed35` a été poussé ce jour
+(`git push origin HEAD:feat/security-console`, sortie 0,
+`9404389..233ed35`) et `git ls-remote` confirme ce SHA. Le commit de
+documentation et de preuves est poussé ensuite et vérifié de la même manière.
+Même après publication, il s'agit d'un état audité avec blocages, pas d'une
+release finale validée.
+
+### Réserves pour la soutenance
+
+Les tests du harnais ne signifient pas conformité universitaire totale.
+Le graphe F6 et son simulateur sont réels, mais la traversée d'un chemin reste
+hypothétique, sans exploitation opérationnelle ni élévation effective d'une
+session. Le parcours utilise sa propre région, pas les pages de données de la
+session active. Le choix du gabarit/hôte par le jury n'est pas encore
+paramétrable dans ce parcours automatique. L'arbre de ressources et les flux
+réseau dessinés restent des écarts F12 ; les lignes de facture ne sont pas
+ventilées par gabarit. Aucune atomicité distribuée, aucun rollback global après
+erreur d'audit, aucun replay automatique d'un effet incertain.
+Rapport papier, PowerPoint, troisième membre, deuxième machine et répétition
+physique hors réseau restent à établir par le groupe, sans attribution fictive.

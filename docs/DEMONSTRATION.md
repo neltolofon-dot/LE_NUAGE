@@ -1,13 +1,13 @@
 # Les sept scènes de la simulation
 
-Scénario cible du PDF, pages 13–14. Les scènes 1 à 4 disposent depuis la branche
-`feat/cloud-engine` d’un exécutable auto-vérifié, `hotes` (`hotes --scene all --seed N`),
-branché sur les composants F1–F4/F11. Un parcours TCP réel et ses tests ont été ajoutés
-le 10/12 ; leur portée et leurs résultats exacts figurent dans `PROGRESS-NEL.md`.
-Ils ne constituent pas à eux seuls les sept scènes intégrales ni les propriétés
-S1–S10. Toutes devront être enchaînables par l’outil
-de test et lançables séparément, avec graine et données rejouables. Chaque scène montre
-requête/événement, décision expliquée, état et audit.
+Scénario cible du PDF, pages 13–14. Le harnais intégré `nimbus-demonstration`
+exécute sept parcours via `IApiClient`, un véritable serveur TCP loopback et les
+services Nimbus réels. Lancement individuel et chaîne partagée, graine et
+résultats : [FINAL-VALIDATION.md](FINAL-VALIDATION.md).
+`hotes` conserve ses quatre scènes moteur indépendantes : ce n'est pas le même
+périmètre de preuve. Chaque parcours intégré expose requêtes/entrées expurgées,
+décisions, états et audit. Les réserves ci-dessous empêchent de présenter ce
+harnais comme la totalité des interactions exigées à la soutenance.
 
 | Scène exacte | Requête / événement | Décision + explication | Effet sur l’état | Trace audit attendue | Critère de réussite |
 |---|---|---|---|---|---|
@@ -29,7 +29,53 @@ Le PDF prévoit que le jury puisse :
 - envoyer une requête démesurée ;
 - demander la facture d’un autre locataire.
 
-Préparer validation/explanation de politique, refus CIDR, reprise après crash sans double effet, rejet borné sans épuisement, et réponse uniforme pour facture étrangère/inexistante. Ces comportements restent à implémenter et prouver.
+Validation de politiques, refus CIDR et entrées bornées sont couverts par les
+tests spécialisés ; reprise d'idempotence et concurrence par `api.real_tcp`.
+`scripts/verify-host-restart.py` vérifie un hôte autonome après SIGKILL. Les
+résultats exécutés, pas simplement la présence des scripts, font foi.
+
+## Lancer le parcours intégré
+
+```sh
+cmake -S . -B build-final-debug -DCMAKE_BUILD_TYPE=Debug -DNIMBUS_WERROR=ON
+cmake --build build-final-debug -j2
+./build-final-debug/demonstration/nimbus-demonstration --scene 1 --seed 20261209
+./build-final-debug/demonstration/nimbus-demonstration --scene all --seed 20261209
+./build-final-debug/demonstration/nimbus-demonstration --scene all --seed 20261209 --summary
+python3 scripts/verify-host-restart.py --binary build-final-debug/nimbus-api/nimbus-api-server
+```
+
+Remplacer `1` par `1..7`. Code de sortie 0 : contrôles du parcours satisfaits ;
+1 : échec ou limite bloquante ; 2 : arguments invalides. `--summary` ne conserve
+que graine, résultats et nombre de preuves ; le transcript complet contient des
+identifiants IAM, nonces de corrélation et ports volontairement non déterministes,
+jamais les clés ou les jetons de session.
+Le placement de requêtes concurrentes dépend aussi de leur ordre d'arrivée :
+la comparaison de résumés ne prouve pas une identité complète de leurs
+placements. Les tests moteur rejouent, eux, des entrées ordonnées et une graine.
+
+Dans la console : **Laboratoire → Parcours de soutenance**, sélectionner une
+scène ou toutes, saisir la graine puis **Lancer**. Le worker garde l'interface
+réactive ; les preuves détaillées sont accessibles par infobulle.
+
+### Réinitialisation et portée
+
+Chaque invocation possède son répertoire temporaire privé. `runAll` partage
+une région pour les sept scènes ; un nouveau lancement repart d'une fixture
+neuve. Aucune commande d'effacement ne vise le profil `nimbus-preview` ou une
+base choisie par l'utilisateur. Les locataires et permissions initiales sont
+provisionnés localement avant l'écoute ; les actions métier des scènes passent
+ensuite par TCP signé. La falsification vise une copie jetable reconstruite
+depuis de vrais événements, jamais le journal original.
+
+Le parcours automatique n'est **pas** la session active de la console : il
+affiche ses snapshots comme preuves dans le Laboratoire, sans remplacer les
+données des autres pages. Gabarit, anti-affinité et hôte de panne sont fixés par
+la fixture, pas encore choisis interactivement par le jury dans ce parcours.
+La scène 6 déroule hypothétiquement un chemin du graphe, corrige réellement les
+politiques et revérifie analyse/simulateur ; elle n'exécute pas une exploitation
+opérationnelle ni un octroi effectif de droits à une session. Ces distinctions
+doivent être annoncées, même si tous les contrôles du harnais sont verts.
 
 ## Organisation de soutenance
 

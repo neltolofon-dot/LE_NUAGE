@@ -1,0 +1,1510 @@
+Initial status
+2026-12-10T15:37:38+01:00
+/home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE
+## feat/security-console...origin/feat/security-console
+ M CMakeLists.txt
+ M README.md
+ M docs/BILLING.md
+ M docs/PROTOCOL.md
+ M docs/REQUIREMENTS.md
+ M nimbus-api/CMakeLists.txt
+ M nimbus-api/include/nimbus/api/RealCloudEngine.hpp
+ M nimbus-api/src/RealCloudEngine.cpp
+ M nimbus-api/src/Server.cpp
+ M nimbus-api/tests/test_real_tcp.cpp
+ M nimbus-console/CMakeLists.txt
+ M nimbus-console/include/nimbus/console/Pages.hpp
+ M nimbus-console/src/PagesLab.cpp
+ M nimbus-console/tests/test_workflows.cpp
+ M nimbus-core/include/nimbus/core/billing/Metering.hpp
+ M nimbus-core/src/billing/Metering.cpp
+ M nimbus-core/tests/test_billing.cpp
+?? demonstration/
+?? docs/FINAL-VALIDATION.md
+?? nimbus-api/tests/test_demo_boundaries.cpp
+?? scripts/verify-host-restart.py
+940438999605f1a0e0e7e77331ed9ba9333f17fd
+build dir inventory
+ls: impossible d'accéder à 'build-final-debug': Aucun fichier ou dossier de ce nom
+ls: impossible d'accéder à 'build-final-asan': Aucun fichier ou dossier de ce nom
+drwxrwxr-x 1 umbra umbra 364 10 déc.  09:25 build-final-tsan
+
+===== debug-config =====
+COMMAND: cmake -S . -B build-final-debug -DCMAKE_BUILD_TYPE=Debug -DNIMBUS_WERROR=ON -DNIMBUS_BUILD_TESTS=ON
+START: 2026-12-10T15:37:38+01:00
+-- The CXX compiler identification is GNU 14.2.0
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- Performing Test HAVE_STDATOMIC
+-- Performing Test HAVE_STDATOMIC - Success
+-- Found WrapAtomic: TRUE
+-- Found OpenGL: /usr/lib/x86_64-linux-gnu/libOpenGL.so
+-- Found WrapOpenGL: TRUE
+-- Could NOT find XKB (missing: XKB_LIBRARY XKB_INCLUDE_DIR) (Required is at least version "0.5.0")
+-- Found WrapVulkanHeaders: /usr/include
+-- Found OpenSSL: /usr/lib/x86_64-linux-gnu/libcrypto.so (found version "3.5.10")
+-- Nimbus 0.1.0 | Debug | Qt 6.8.2 | tests=ON
+-- Configuring done (1.0s)
+-- Generating done (0.5s)
+-- Build files have been written to: /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/build-final-debug
+EXIT: 0
+ELAPSED_SECONDS: 1
+END: 2026-12-10T15:37:39+01:00
+
+===== debug-build =====
+COMMAND: cmake --build build-final-debug -j2
+START: 2026-12-10T15:37:39+01:00
+[  0%] Built target nimbus-contracts_autogen_timestamp_deps
+[  0%] Automatic MOC and UIC for target nimbus-contracts
+[  0%] Built target nimbus-contracts_autogen
+[  0%] Building CXX object contracts/CMakeFiles/nimbus-contracts.dir/nimbus-contracts_autogen/mocs_compilation.cpp.o
+[  1%] Building CXX object contracts/CMakeFiles/nimbus-contracts.dir/src/Types.cpp.o
+[  1%] Building CXX object contracts/CMakeFiles/nimbus-contracts.dir/src/Errors.cpp.o
+[  1%] Building CXX object contracts/CMakeFiles/nimbus-contracts.dir/src/Clock.cpp.o
+[  2%] Building CXX object contracts/CMakeFiles/nimbus-contracts.dir/src/Policy.cpp.o
+[  2%] Building CXX object contracts/CMakeFiles/nimbus-contracts.dir/src/TestDoubles.cpp.o
+[  3%] Linking CXX static library libnimbus-contracts.a
+[  3%] Built target nimbus-contracts
+[  3%] Built target test-contracts-ids_autogen_timestamp_deps
+[  3%] Built target test-contracts-clock_autogen_timestamp_deps
+[  3%] Built target nimbus-f11_autogen_timestamp_deps
+[  3%] Built target test-contracts-result_autogen_timestamp_deps
+[  3%] Built target nimbus-f2_autogen_timestamp_deps
+[  3%] Built target nimbus-f3_autogen_timestamp_deps
+[  4%] Automatic MOC and UIC for target test-contracts-ids
+[  4%] Built target nimbus-f4_autogen_timestamp_deps
+[  4%] Automatic MOC and UIC for target test-contracts-clock
+[  4%] Built target test-contracts-ids_autogen
+[  4%] Built target test-contracts-clock_autogen
+[  4%] Automatic MOC and UIC for target test-contracts-result
+[  4%] Automatic MOC and UIC for target nimbus-f11
+[  4%] Built target nimbus-f11_autogen
+[  4%] Automatic MOC and UIC for target nimbus-f2
+[  4%] Built target nimbus-f2_autogen
+[  4%] Automatic MOC and UIC for target nimbus-f3
+[  4%] Built target nimbus-f3_autogen
+[  5%] Automatic MOC and UIC for target nimbus-f4
+[  5%] Built target nimbus-f4_autogen
+[  6%] Building CXX object contracts/CMakeFiles/test-contracts-ids.dir/test-contracts-ids_autogen/mocs_compilation.cpp.o
+[  6%] Building CXX object contracts/CMakeFiles/test-contracts-ids.dir/tests/test_ids.cpp.o
+[  6%] Built target test-contracts-result_autogen
+[  6%] Building CXX object contracts/CMakeFiles/test-contracts-clock.dir/test-contracts-clock_autogen/mocs_compilation.cpp.o
+[  6%] Building CXX object contracts/CMakeFiles/test-contracts-clock.dir/tests/test_clock.cpp.o
+[  6%] Linking CXX executable test-contracts-ids
+[  6%] Built target test-contracts-ids
+[  6%] Building CXX object contracts/CMakeFiles/test-contracts-result.dir/test-contracts-result_autogen/mocs_compilation.cpp.o
+[  6%] Building CXX object contracts/CMakeFiles/test-contracts-result.dir/tests/test_result.cpp.o
+[  7%] Linking CXX executable test-contracts-clock
+[  7%] Built target test-contracts-clock
+[  8%] Building CXX object nimbus-core/f11-chaos/CMakeFiles/nimbus-f11.dir/nimbus-f11_autogen/mocs_compilation.cpp.o
+[  8%] Building CXX object nimbus-core/f11-chaos/CMakeFiles/nimbus-f11.dir/src/ChaosGenerator.cpp.o
+[  9%] Linking CXX static library libnimbus-f11.a
+[  9%] Built target nimbus-f11
+[ 10%] Building CXX object nimbus-core/f2-networks/CMakeFiles/nimbus-f2.dir/nimbus-f2_autogen/mocs_compilation.cpp.o
+[ 10%] Building CXX object nimbus-core/f2-networks/CMakeFiles/nimbus-f2.dir/src/Cidr.cpp.o
+[ 11%] Building CXX object nimbus-core/f2-networks/CMakeFiles/nimbus-f2.dir/src/Ipam.cpp.o
+[ 12%] Linking CXX executable test-contracts-result
+[ 12%] Building CXX object nimbus-core/f2-networks/CMakeFiles/nimbus-f2.dir/src/NetworkPairing.cpp.o
+[ 12%] Built target test-contracts-result
+[ 12%] Building CXX object nimbus-core/f3-scheduler/CMakeFiles/nimbus-f3.dir/nimbus-f3_autogen/mocs_compilation.cpp.o
+[ 13%] Building CXX object nimbus-core/f3-scheduler/CMakeFiles/nimbus-f3.dir/src/Constraints.cpp.o
+[ 13%] Building CXX object nimbus-core/f2-networks/CMakeFiles/nimbus-f2.dir/src/SecurityGroup.cpp.o
+[ 13%] Building CXX object nimbus-core/f3-scheduler/CMakeFiles/nimbus-f3.dir/src/FirstFitStrategy.cpp.o
+[ 14%] Building CXX object nimbus-core/f3-scheduler/CMakeFiles/nimbus-f3.dir/src/PlatformMetrics.cpp.o
+[ 15%] Linking CXX static library libnimbus-f2.a
+[ 15%] Built target nimbus-f2
+[ 16%] Building CXX object nimbus-core/f4-controllers/CMakeFiles/nimbus-f4.dir/nimbus-f4_autogen/mocs_compilation.cpp.o
+[ 16%] Building CXX object nimbus-core/f4-controllers/CMakeFiles/nimbus-f4.dir/src/Autoscaler.cpp.o
+[ 16%] Building CXX object nimbus-core/f3-scheduler/CMakeFiles/nimbus-f3.dir/src/Scheduler.cpp.o
+[ 16%] Building CXX object nimbus-core/f4-controllers/CMakeFiles/nimbus-f4.dir/src/DeploymentController.cpp.o
+[ 17%] Building CXX object nimbus-core/f4-controllers/CMakeFiles/nimbus-f4.dir/src/Reconciler.cpp.o
+[ 17%] Building CXX object nimbus-core/f3-scheduler/CMakeFiles/nimbus-f3.dir/src/WeightedScoreStrategy.cpp.o
+[ 17%] Linking CXX static library libnimbus-f4.a
+[ 17%] Built target nimbus-f4
+[ 17%] Built target test_cidr_autogen_timestamp_deps
+[ 17%] Built target test_ipam_autogen_timestamp_deps
+[ 17%] Built target test_pairing_autogen_timestamp_deps
+[ 17%] Built target test_security_group_autogen_timestamp_deps
+[ 17%] Built target test_autoscaler_autogen_timestamp_deps
+[ 17%] Built target test_deployment_autogen_timestamp_deps
+[ 17%] Built target test_reconciler_autogen_timestamp_deps
+[ 18%] Linking CXX static library libnimbus-f3.a
+[ 18%] Built target test_chaos_generator_autogen_timestamp_deps
+[ 18%] Built target nimbus-f1_autogen_timestamp_deps
+[ 18%] Automatic MOC and UIC for target test_cidr
+[ 18%] Built target nimbus-f3
+[ 19%] Automatic MOC and UIC for target test_ipam
+[ 19%] Built target test_cidr_autogen
+[ 19%] Automatic MOC and UIC for target test_pairing
+[ 19%] Built target test_ipam_autogen
+[ 19%] Automatic MOC and UIC for target test_security_group
+[ 19%] Built target test_pairing_autogen
+[ 19%] Built target test_scheduler_autogen_timestamp_deps
+[ 19%] Built target test_strategies_autogen_timestamp_deps
+[ 19%] Automatic MOC and UIC for target test_autoscaler
+[ 19%] Built target test_security_group_autogen
+[ 19%] Automatic MOC and UIC for target test_deployment
+[ 19%] Built target test_autoscaler_autogen
+[ 20%] Automatic MOC and UIC for target test_reconciler
+[ 20%] Built target test_deployment_autogen
+[ 20%] Automatic MOC and UIC for target test_chaos_generator
+[ 20%] Built target test_reconciler_autogen
+[ 20%] Automatic MOC and UIC for target nimbus-f1
+[ 20%] Built target test_chaos_generator_autogen
+[ 20%] Built target nimbus-f1_autogen
+[ 20%] Building CXX object nimbus-core/f2-networks/CMakeFiles/test_cidr.dir/test_cidr_autogen/mocs_compilation.cpp.o
+[ 21%] Building CXX object nimbus-core/f2-networks/CMakeFiles/test_cidr.dir/tests/test_cidr.cpp.o
+[ 21%] Building CXX object nimbus-core/f2-networks/CMakeFiles/test_ipam.dir/test_ipam_autogen/mocs_compilation.cpp.o
+[ 22%] Building CXX object nimbus-core/f2-networks/CMakeFiles/test_ipam.dir/tests/test_ipam.cpp.o
+[ 22%] Linking CXX executable test_cidr
+[ 22%] Linking CXX executable test_ipam
+[ 22%] Built target test_cidr
+[ 22%] Building CXX object nimbus-core/f2-networks/CMakeFiles/test_pairing.dir/test_pairing_autogen/mocs_compilation.cpp.o
+[ 22%] Building CXX object nimbus-core/f2-networks/CMakeFiles/test_pairing.dir/tests/test_pairing.cpp.o
+[ 22%] Built target test_ipam
+[ 22%] Building CXX object nimbus-core/f2-networks/CMakeFiles/test_security_group.dir/test_security_group_autogen/mocs_compilation.cpp.o
+[ 23%] Building CXX object nimbus-core/f2-networks/CMakeFiles/test_security_group.dir/tests/test_security_group.cpp.o
+[ 24%] Linking CXX executable test_pairing
+[ 24%] Linking CXX executable test_security_group
+[ 24%] Built target test_pairing
+[ 25%] Automatic MOC and UIC for target test_scheduler
+[ 25%] Built target test_security_group
+[ 26%] Automatic MOC and UIC for target test_strategies
+[ 26%] Built target test_scheduler_autogen
+[ 26%] Building CXX object nimbus-core/f4-controllers/CMakeFiles/test_autoscaler.dir/test_autoscaler_autogen/mocs_compilation.cpp.o
+[ 27%] Building CXX object nimbus-core/f4-controllers/CMakeFiles/test_autoscaler.dir/tests/test_autoscaler.cpp.o
+[ 27%] Built target test_strategies_autogen
+[ 28%] Building CXX object nimbus-core/f4-controllers/CMakeFiles/test_deployment.dir/test_deployment_autogen/mocs_compilation.cpp.o
+[ 28%] Building CXX object nimbus-core/f4-controllers/CMakeFiles/test_deployment.dir/tests/test_deployment.cpp.o
+[ 28%] Linking CXX executable test_autoscaler
+[ 28%] Built target test_autoscaler
+[ 29%] Building CXX object nimbus-core/f4-controllers/CMakeFiles/test_reconciler.dir/test_reconciler_autogen/mocs_compilation.cpp.o
+[ 29%] Building CXX object nimbus-core/f4-controllers/CMakeFiles/test_reconciler.dir/tests/test_reconciler.cpp.o
+[ 30%] Linking CXX executable test_deployment
+[ 30%] Built target test_deployment
+[ 31%] Building CXX object nimbus-core/f11-chaos/CMakeFiles/test_chaos_generator.dir/test_chaos_generator_autogen/mocs_compilation.cpp.o
+[ 31%] Building CXX object nimbus-core/f11-chaos/CMakeFiles/test_chaos_generator.dir/tests/test_chaos_generator.cpp.o
+[ 31%] Linking CXX executable test_reconciler
+[ 31%] Built target test_reconciler
+[ 31%] Building CXX object nimbus-core/f1-resources/CMakeFiles/nimbus-f1.dir/nimbus-f1_autogen/mocs_compilation.cpp.o
+[ 32%] Building CXX object nimbus-core/f1-resources/CMakeFiles/nimbus-f1.dir/src/EngineDatabase.cpp.o
+[ 33%] Linking CXX executable test_chaos_generator
+[ 33%] Built target test_chaos_generator
+[ 34%] Building CXX object nimbus-core/f3-scheduler/CMakeFiles/test_scheduler.dir/test_scheduler_autogen/mocs_compilation.cpp.o
+[ 34%] Building CXX object nimbus-core/f3-scheduler/CMakeFiles/test_scheduler.dir/tests/test_scheduler.cpp.o
+[ 34%] Building CXX object nimbus-core/f1-resources/CMakeFiles/nimbus-f1.dir/src/ResourceModel.cpp.o
+[ 35%] Building CXX object nimbus-core/f1-resources/CMakeFiles/nimbus-f1.dir/src/ResourceStore.cpp.o
+[ 35%] Linking CXX executable test_scheduler
+[ 35%] Built target test_scheduler
+[ 35%] Building CXX object nimbus-core/f3-scheduler/CMakeFiles/test_strategies.dir/test_strategies_autogen/mocs_compilation.cpp.o
+[ 36%] Building CXX object nimbus-core/f3-scheduler/CMakeFiles/test_strategies.dir/tests/test_strategies.cpp.o
+[ 36%] Building CXX object nimbus-core/f1-resources/CMakeFiles/nimbus-f1.dir/generated/engine_schema.cpp.o
+[ 36%] Linking CXX static library libnimbus-f1.a
+[ 36%] Built target nimbus-f1
+[ 36%] Built target nimbus-core_autogen_timestamp_deps
+[ 36%] Built target test_resources_autogen_timestamp_deps
+[ 36%] Built target test_store_autogen_timestamp_deps
+[ 36%] Automatic MOC and UIC for target nimbus-core
+[ 36%] Built target nimbus-core_autogen
+[ 36%] Automatic MOC and UIC for target test_resources
+[ 36%] Built target test_resources_autogen
+[ 36%] Automatic MOC and UIC for target test_store
+[ 36%] Linking CXX executable test_strategies
+[ 36%] Built target test_strategies
+[ 36%] Building CXX object nimbus-core/CMakeFiles/nimbus-core.dir/nimbus-core_autogen/mocs_compilation.cpp.o
+[ 37%] Building CXX object nimbus-core/CMakeFiles/nimbus-core.dir/src/core_version.cpp.o
+[ 37%] Building CXX object nimbus-core/CMakeFiles/nimbus-core.dir/src/iam/SecureToken.cpp.o
+[ 37%] Built target test_store_autogen
+[ 37%] Building CXX object nimbus-core/f1-resources/CMakeFiles/test_resources.dir/test_resources_autogen/mocs_compilation.cpp.o
+[ 37%] Building CXX object nimbus-core/f1-resources/CMakeFiles/test_resources.dir/tests/test_resources.cpp.o
+[ 37%] Building CXX object nimbus-core/CMakeFiles/nimbus-core.dir/src/iam/IamStore.cpp.o
+[ 38%] Linking CXX executable test_resources
+[ 38%] Built target test_resources
+[ 39%] Building CXX object nimbus-core/CMakeFiles/nimbus-core.dir/src/iam/PolicyJson.cpp.o
+[ 39%] Building CXX object nimbus-core/CMakeFiles/nimbus-core.dir/src/iam/PolicyEngine.cpp.o
+[ 40%] Building CXX object nimbus-core/CMakeFiles/nimbus-core.dir/src/iam/IamService.cpp.o
+[ 40%] Building CXX object nimbus-core/CMakeFiles/nimbus-core.dir/src/audit/AuditLog.cpp.o
+[ 40%] Building CXX object nimbus-core/CMakeFiles/nimbus-core.dir/src/secretvault/SecretVault.cpp.o
+[ 41%] Building CXX object nimbus-core/CMakeFiles/nimbus-core.dir/src/privileges/PrivilegeAnalyzer.cpp.o
+[ 41%] Building CXX object nimbus-core/CMakeFiles/nimbus-core.dir/src/billing/Metering.cpp.o
+[ 42%] Building CXX object nimbus-core/f1-resources/CMakeFiles/test_store.dir/test_store_autogen/mocs_compilation.cpp.o
+[ 42%] Building CXX object nimbus-core/f1-resources/CMakeFiles/test_store.dir/tests/test_store.cpp.o
+[ 43%] Linking CXX static library libnimbus-core.a
+[ 43%] Built target nimbus-core
+[ 43%] Built target test-core_autogen_timestamp_deps
+[ 43%] Built target test-core-iam_policy_autogen_timestamp_deps
+[ 43%] Built target test-core-iam_persistence_autogen_timestamp_deps
+[ 43%] Built target test-core-iam_sessions_autogen_timestamp_deps
+[ 43%] Built target test-core-audit_autogen_timestamp_deps
+[ 43%] Built target test-core-secrets_autogen_timestamp_deps
+[ 43%] Built target test-core-privileges_autogen_timestamp_deps
+[ 43%] Built target test-core-billing_autogen_timestamp_deps
+[ 43%] Built target nimbus-hotes_autogen_timestamp_deps
+[ 44%] Automatic MOC and UIC for target test-core
+[ 44%] Built target test-core_autogen
+[ 45%] Automatic MOC and UIC for target test-core-iam_policy
+[ 45%] Built target test-core-iam_policy_autogen
+[ 45%] Automatic MOC and UIC for target test-core-iam_persistence
+[ 45%] Built target test-core-iam_persistence_autogen
+[ 45%] Automatic MOC and UIC for target test-core-iam_sessions
+[ 46%] Linking CXX executable test_store
+[ 46%] Built target test_store
+[ 46%] Automatic MOC and UIC for target test-core-audit
+[ 46%] Built target test-core-iam_sessions_autogen
+[ 46%] Automatic MOC and UIC for target test-core-secrets
+[ 46%] Built target test-core-secrets_autogen
+[ 47%] Automatic MOC and UIC for target test-core-privileges
+[ 47%] Built target test-core-audit_autogen
+[ 48%] Automatic MOC and UIC for target test-core-billing
+[ 48%] Built target test-core-privileges_autogen
+[ 48%] Automatic MOC and UIC for target nimbus-hotes
+[ 48%] Built target nimbus-hotes_autogen
+[ 49%] Building CXX object nimbus-core/CMakeFiles/test-core.dir/test-core_autogen/mocs_compilation.cpp.o
+[ 49%] Building CXX object nimbus-core/CMakeFiles/test-core.dir/tests/test_core_smoke.cpp.o
+[ 49%] Built target test-core-billing_autogen
+[ 49%] Building CXX object nimbus-core/CMakeFiles/test-core-iam_policy.dir/test-core-iam_policy_autogen/mocs_compilation.cpp.o
+[ 50%] Building CXX object nimbus-core/CMakeFiles/test-core-iam_policy.dir/tests/test_iam_policy.cpp.o
+[ 50%] Linking CXX executable test-core
+[ 50%] Built target test-core
+[ 50%] Building CXX object nimbus-core/CMakeFiles/test-core-iam_persistence.dir/test-core-iam_persistence_autogen/mocs_compilation.cpp.o
+[ 50%] Building CXX object nimbus-core/CMakeFiles/test-core-iam_persistence.dir/tests/test_iam_persistence.cpp.o
+
+===== asan-config =====
+COMMAND: cmake --preset asan -B build-final-asan -DNIMBUS_WERROR=ON
+START: 2026-12-10T15:39:12+01:00
+Preset CMake variables:
+
+  CMAKE_BUILD_TYPE="Debug"
+  CMAKE_CXX_FLAGS="-fsanitize=address -fno-omit-frame-pointer -fno-sanitize-recover=all"
+  CMAKE_EXE_LINKER_FLAGS="-fsanitize=address"
+  CMAKE_PREFIX_PATH=""
+  NIMBUS_BUILD_TESTS="ON"
+
+-- The CXX compiler identification is GNU 14.2.0
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+[ 50%] Linking CXX executable test-core-iam_policy
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- Performing Test HAVE_STDATOMIC
+-- Performing Test HAVE_STDATOMIC - Success
+-- Found WrapAtomic: TRUE
+-- Found OpenGL: /usr/lib/x86_64-linux-gnu/libOpenGL.so
+-- Found WrapOpenGL: TRUE
+-- Could NOT find XKB (missing: XKB_LIBRARY XKB_INCLUDE_DIR) (Required is at least version "0.5.0")
+-- Found WrapVulkanHeaders: /usr/include
+-- Found OpenSSL: /usr/lib/x86_64-linux-gnu/libcrypto.so (found version "3.5.10")
+[ 50%] Built target test-core-iam_policy
+[ 50%] Building CXX object nimbus-core/CMakeFiles/test-core-iam_sessions.dir/test-core-iam_sessions_autogen/mocs_compilation.cpp.o
+[ 50%] Building CXX object nimbus-core/CMakeFiles/test-core-iam_sessions.dir/tests/test_iam_sessions.cpp.o
+-- Nimbus 0.1.0 | Debug | Qt 6.8.2 | tests=ON
+-- Configuring done (1.9s)
+-- Generating done (2.5s)
+-- Build files have been written to: /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/build-final-asan
+EXIT: 0
+ELAPSED_SECONDS: 4
+END: 2026-12-10T15:39:16+01:00
+
+===== asan-build =====
+COMMAND: cmake --build build-final-asan -j2
+START: 2026-12-10T15:39:16+01:00
+[  0%] Built target nimbus-contracts_autogen_timestamp_deps
+[  0%] Automatic MOC and UIC for target nimbus-contracts
+[  0%] Built target nimbus-contracts_autogen
+[  1%] Building CXX object contracts/CMakeFiles/nimbus-contracts.dir/src/Types.cpp.o
+[  0%] Building CXX object contracts/CMakeFiles/nimbus-contracts.dir/nimbus-contracts_autogen/mocs_compilation.cpp.o
+[  1%] Building CXX object contracts/CMakeFiles/nimbus-contracts.dir/src/Errors.cpp.o
+[  1%] Building CXX object contracts/CMakeFiles/nimbus-contracts.dir/src/Clock.cpp.o
+[  2%] Building CXX object contracts/CMakeFiles/nimbus-contracts.dir/src/Policy.cpp.o
+[  2%] Building CXX object contracts/CMakeFiles/nimbus-contracts.dir/src/TestDoubles.cpp.o
+[ 51%] Linking CXX executable test-core-iam_persistence
+[ 51%] Built target test-core-iam_persistence
+[ 52%] Building CXX object nimbus-core/CMakeFiles/test-core-audit.dir/test-core-audit_autogen/mocs_compilation.cpp.o
+[ 52%] Building CXX object nimbus-core/CMakeFiles/test-core-audit.dir/tests/test_audit.cpp.o
+[ 53%] Linking CXX executable test-core-iam_sessions
+[ 53%] Built target test-core-iam_sessions
+[ 53%] Building CXX object nimbus-core/CMakeFiles/test-core-secrets.dir/test-core-secrets_autogen/mocs_compilation.cpp.o
+[ 54%] Building CXX object nimbus-core/CMakeFiles/test-core-secrets.dir/tests/test_secrets.cpp.o
+[  3%] Linking CXX static library libnimbus-contracts.a
+[  3%] Built target nimbus-contracts
+[  3%] Built target test-contracts-ids_autogen_timestamp_deps
+[  3%] Built target test-contracts-clock_autogen_timestamp_deps
+[  3%] Built target test-contracts-result_autogen_timestamp_deps
+[  3%] Built target nimbus-f11_autogen_timestamp_deps
+[  3%] Built target nimbus-f3_autogen_timestamp_deps
+[  3%] Built target nimbus-f2_autogen_timestamp_deps
+[  3%] Built target nimbus-f4_autogen_timestamp_deps
+[  4%] Automatic MOC and UIC for target test-contracts-ids
+[  4%] Automatic MOC and UIC for target test-contracts-clock
+[  4%] Built target test-contracts-clock_autogen
+[  4%] Automatic MOC and UIC for target test-contracts-result
+[  4%] Built target test-contracts-ids_autogen
+[  4%] Automatic MOC and UIC for target nimbus-f11
+[  4%] Built target nimbus-f11_autogen
+[  4%] Automatic MOC and UIC for target nimbus-f2
+[  4%] Built target nimbus-f2_autogen
+[  4%] Automatic MOC and UIC for target nimbus-f3
+[  4%] Built target nimbus-f3_autogen
+[  5%] Automatic MOC and UIC for target nimbus-f4
+[  5%] Built target nimbus-f4_autogen
+[  6%] Building CXX object contracts/CMakeFiles/test-contracts-ids.dir/test-contracts-ids_autogen/mocs_compilation.cpp.o
+[  6%] Building CXX object contracts/CMakeFiles/test-contracts-ids.dir/tests/test_ids.cpp.o
+[  6%] Built target test-contracts-result_autogen
+[  6%] Building CXX object contracts/CMakeFiles/test-contracts-clock.dir/test-contracts-clock_autogen/mocs_compilation.cpp.o
+[  6%] Building CXX object contracts/CMakeFiles/test-contracts-clock.dir/tests/test_clock.cpp.o
+[ 55%] Linking CXX executable test-core-audit
+
+===== diff-check =====
+COMMAND: git diff --check
+START: 2026-12-10T15:39:42+01:00
+EXIT: 0
+ELAPSED_SECONDS: 0
+END: 2026-12-10T15:39:42+01:00
+
+===== python-syntax =====
+COMMAND: python3 -m py_compile scripts/run-preview.py scripts/verify-host-restart.py
+START: 2026-12-10T15:39:42+01:00
+EXIT: 0
+ELAPSED_SECONDS: 0
+END: 2026-12-10T15:39:42+01:00
+/tmp/opencode/f12-captures/billing-1280x720.png 130916 bytes
+/tmp/opencode/f12-captures/billing-1366x768.png 139950 bytes
+/tmp/opencode/f12-captures/billing-1920x1080.png 151643 bytes
+/tmp/opencode/f12-captures/dashboard-1280x720.png 153334 bytes
+/tmp/opencode/f12-captures/dashboard-1366x768.png 158265 bytes
+/tmp/opencode/f12-captures/dashboard-1920x1080.png 170117 bytes
+/tmp/opencode/f12-captures/dialog-create-resource.png 42221 bytes
+/tmp/opencode/f12-captures/dialog-create-secret.png 20404 bytes
+/tmp/opencode/f12-captures/identity-1280x720.png 116852 bytes
+/tmp/opencode/f12-captures/identity-1366x768.png 118370 bytes
+/tmp/opencode/f12-captures/identity-1920x1080.png 124411 bytes
+/tmp/opencode/f12-captures/lab-1280x720.png 143085 bytes
+/tmp/opencode/f12-captures/lab-1366x768.png 144455 bytes
+/tmp/opencode/f12-captures/lab-1920x1080.png 174802 bytes
+/tmp/opencode/f12-captures/login-1280x720.png 152467 bytes
+/tmp/opencode/f12-captures/login-1366x768.png 158579 bytes
+/tmp/opencode/f12-captures/login-1920x1080.png 154577 bytes
+/tmp/opencode/f12-captures/overview-1280x720.png 152900 bytes
+/tmp/opencode/f12-captures/overview-1366x768.png 157880 bytes
+/tmp/opencode/f12-captures/overview-1920x1080.png 169775 bytes
+/tmp/opencode/f12-captures/policies-1280x720.png 154075 bytes
+/tmp/opencode/f12-captures/policies-1366x768.png 159010 bytes
+/tmp/opencode/f12-captures/policies-1920x1080.png 170877 bytes
+/tmp/opencode/f12-captures/resources-1280x720.png 124242 bytes
+/tmp/opencode/f12-captures/resources-1366x768.png 127542 bytes
+/tmp/opencode/f12-captures/resources-1920x1080.png 132433 bytes
+/tmp/opencode/f12-captures/secrets-1280x720.png 106260 bytes
+/tmp/opencode/f12-captures/secrets-1366x768.png 113379 bytes
+/tmp/opencode/f12-captures/secrets-1920x1080.png 119108 bytes
+/tmp/opencode/f12-captures/security-1280x720.png 129603 bytes
+/tmp/opencode/f12-captures/security-1366x768.png 134523 bytes
+/tmp/opencode/f12-captures/security-1920x1080.png 152284 bytes
+/tmp/opencode/f12-captures/settings-1280x720.png 114406 bytes
+/tmp/opencode/f12-captures/settings-1366x768.png 115334 bytes
+/tmp/opencode/f12-captures/settings-1920x1080.png 120600 bytes
+/tmp/opencode/f12-captures/topology-1280x720.png 103932 bytes
+/tmp/opencode/f12-captures/topology-1366x768.png 105116 bytes
+/tmp/opencode/f12-captures/topology-1920x1080.png 111177 bytes
+/tmp/opencode/final-captures/laboratory-demo.png 80105 bytes
+[ 55%] Built target test-core-audit
+[ 56%] Building CXX object nimbus-core/CMakeFiles/test-core-privileges.dir/test-core-privileges_autogen/mocs_compilation.cpp.o
+[ 56%] Building CXX object nimbus-core/CMakeFiles/test-core-privileges.dir/tests/test_privileges.cpp.o
+[ 56%] Linking CXX executable test-core-secrets
+[ 56%] Built target test-core-secrets
+[ 56%] Building CXX object nimbus-core/CMakeFiles/test-core-billing.dir/test-core-billing_autogen/mocs_compilation.cpp.o
+[ 57%] Building CXX object nimbus-core/CMakeFiles/test-core-billing.dir/tests/test_billing.cpp.o
+[  6%] Linking CXX executable test-contracts-ids
+[  7%] Linking CXX executable test-contracts-clock
+[  7%] Built target test-contracts-ids
+[  7%] Built target test-contracts-clock
+[  7%] Building CXX object contracts/CMakeFiles/test-contracts-result.dir/test-contracts-result_autogen/mocs_compilation.cpp.o
+[  8%] Building CXX object nimbus-core/f11-chaos/CMakeFiles/nimbus-f11.dir/nimbus-f11_autogen/mocs_compilation.cpp.o
+[  8%] Building CXX object contracts/CMakeFiles/test-contracts-result.dir/tests/test_result.cpp.o
+[  8%] Building CXX object nimbus-core/f11-chaos/CMakeFiles/nimbus-f11.dir/src/ChaosGenerator.cpp.o
+[  9%] Linking CXX static library libnimbus-f11.a
+[  9%] Built target nimbus-f11
+[ 10%] Building CXX object nimbus-core/f2-networks/CMakeFiles/nimbus-f2.dir/nimbus-f2_autogen/mocs_compilation.cpp.o
+[ 10%] Building CXX object nimbus-core/f2-networks/CMakeFiles/nimbus-f2.dir/src/Cidr.cpp.o
+[ 57%] Linking CXX executable test-core-privileges
+[ 11%] Building CXX object nimbus-core/f2-networks/CMakeFiles/nimbus-f2.dir/src/Ipam.cpp.o
+[ 57%] Built target test-core-privileges
+[ 57%] Building CXX object hotes/CMakeFiles/nimbus-hotes.dir/nimbus-hotes_autogen/mocs_compilation.cpp.o
+[ 57%] Building CXX object hotes/CMakeFiles/nimbus-hotes.dir/src/Scenes.cpp.o
+[ 12%] Linking CXX executable test-contracts-result
+[ 12%] Built target test-contracts-result
+[ 12%] Building CXX object nimbus-core/f2-networks/CMakeFiles/nimbus-f2.dir/src/NetworkPairing.cpp.o
+[ 57%] Linking CXX executable test-core-billing
+[ 12%] Building CXX object nimbus-core/f2-networks/CMakeFiles/nimbus-f2.dir/src/SecurityGroup.cpp.o
+[ 57%] Built target test-core-billing
+[ 58%] Building CXX object hotes/CMakeFiles/nimbus-hotes.dir/src/Simulation.cpp.o
+[ 12%] Building CXX object nimbus-core/f3-scheduler/CMakeFiles/nimbus-f3.dir/nimbus-f3_autogen/mocs_compilation.cpp.o
+[ 13%] Building CXX object nimbus-core/f3-scheduler/CMakeFiles/nimbus-f3.dir/src/Constraints.cpp.o
+[ 13%] Building CXX object nimbus-core/f3-scheduler/CMakeFiles/nimbus-f3.dir/src/FirstFitStrategy.cpp.o
+[ 14%] Linking CXX static library libnimbus-f2.a
+[ 14%] Built target nimbus-f2
+[ 15%] Building CXX object nimbus-core/f3-scheduler/CMakeFiles/nimbus-f3.dir/src/PlatformMetrics.cpp.o
+[ 16%] Building CXX object nimbus-core/f4-controllers/CMakeFiles/nimbus-f4.dir/nimbus-f4_autogen/mocs_compilation.cpp.o
+[ 16%] Building CXX object nimbus-core/f4-controllers/CMakeFiles/nimbus-f4.dir/src/Autoscaler.cpp.o
+[ 16%] Building CXX object nimbus-core/f3-scheduler/CMakeFiles/nimbus-f3.dir/src/Scheduler.cpp.o
+[ 16%] Building CXX object nimbus-core/f4-controllers/CMakeFiles/nimbus-f4.dir/src/DeploymentController.cpp.o
+[ 16%] Building CXX object nimbus-core/f3-scheduler/CMakeFiles/nimbus-f3.dir/src/WeightedScoreStrategy.cpp.o
+[ 17%] Building CXX object nimbus-core/f4-controllers/CMakeFiles/nimbus-f4.dir/src/Reconciler.cpp.o
+[ 58%] Linking CXX static library libnimbus-hotes.a
+[ 58%] Built target nimbus-hotes
+[ 58%] Built target hotes_autogen_timestamp_deps
+[ 58%] Built target test-scenes_autogen_timestamp_deps
+[ 59%] Automatic MOC and UIC for target hotes
+[ 59%] Built target nimbus-api_autogen_timestamp_deps
+[ 60%] Automatic MOC and UIC for target test-scenes
+[ 60%] Built target hotes_autogen
+[ 60%] Automatic MOC and UIC for target nimbus-api
+[ 60%] Built target nimbus-api_autogen
+[ 18%] Linking CXX static library libnimbus-f3.a
+[ 60%] Building CXX object hotes/CMakeFiles/hotes.dir/hotes_autogen/mocs_compilation.cpp.o
+[ 61%] Building CXX object hotes/CMakeFiles/hotes.dir/src/main.cpp.o
+[ 18%] Built target nimbus-f3
+[ 18%] Built target test_cidr_autogen_timestamp_deps
+[ 18%] Linking CXX static library libnimbus-f4.a
+[ 18%] Built target test_ipam_autogen_timestamp_deps
+[ 18%] Built target test_pairing_autogen_timestamp_deps
+[ 18%] Built target test_security_group_autogen_timestamp_deps
+[ 18%] Built target nimbus-f4
+[ 18%] Built target test_scheduler_autogen_timestamp_deps
+[ 18%] Built target test_strategies_autogen_timestamp_deps
+[ 18%] Built target test_autoscaler_autogen_timestamp_deps
+[ 18%] Built target test_deployment_autogen_timestamp_deps
+[ 18%] Built target test_reconciler_autogen_timestamp_deps
+[ 18%] Built target test_chaos_generator_autogen_timestamp_deps
+[ 18%] Built target nimbus-f1_autogen_timestamp_deps
+[ 19%] Automatic MOC and UIC for target test_ipam
+[ 19%] Automatic MOC and UIC for target test_cidr
+[ 61%] Built target test-scenes_autogen
+[ 61%] Building CXX object nimbus-api/CMakeFiles/nimbus-api.dir/nimbus-api_autogen/mocs_compilation.cpp.o
+[ 61%] Building CXX object nimbus-api/CMakeFiles/nimbus-api.dir/src/api_version.cpp.o
+[ 62%] Building CXX object nimbus-api/CMakeFiles/nimbus-api.dir/src/Protocol.cpp.o
+[ 19%] Built target test_cidr_autogen
+[ 19%] Built target test_ipam_autogen
+[ 19%] Automatic MOC and UIC for target test_pairing
+[ 19%] Automatic MOC and UIC for target test_security_group
+[ 19%] Built target test_pairing_autogen
+[ 20%] Automatic MOC and UIC for target test_scheduler
+[ 20%] Built target test_security_group_autogen
+[ 21%] Automatic MOC and UIC for target test_strategies
+[ 21%] Built target test_strategies_autogen
+[ 21%] Automatic MOC and UIC for target test_autoscaler
+[ 21%] Built target test_scheduler_autogen
+[ 21%] Automatic MOC and UIC for target test_deployment
+[ 62%] Linking CXX executable hotes
+[ 21%] Built target test_autoscaler_autogen
+[ 22%] Automatic MOC and UIC for target test_reconciler
+[ 22%] Built target test_deployment_autogen
+[ 22%] Automatic MOC and UIC for target test_chaos_generator
+[ 62%] Built target hotes
+[ 63%] Building CXX object hotes/CMakeFiles/test-scenes.dir/test-scenes_autogen/mocs_compilation.cpp.o
+[ 63%] Building CXX object hotes/CMakeFiles/test-scenes.dir/tests/test_scenes.cpp.o
+[ 22%] Built target test_reconciler_autogen
+[ 22%] Automatic MOC and UIC for target nimbus-f1
+[ 22%] Built target nimbus-f1_autogen
+[ 63%] Building CXX object nimbus-api/CMakeFiles/nimbus-api.dir/src/Server.cpp.o
+[ 22%] Building CXX object nimbus-core/f2-networks/CMakeFiles/test_cidr.dir/test_cidr_autogen/mocs_compilation.cpp.o
+[ 23%] Building CXX object nimbus-core/f2-networks/CMakeFiles/test_cidr.dir/tests/test_cidr.cpp.o
+[ 23%] Built target test_chaos_generator_autogen
+[ 23%] Building CXX object nimbus-core/f2-networks/CMakeFiles/test_ipam.dir/test_ipam_autogen/mocs_compilation.cpp.o
+[ 24%] Building CXX object nimbus-core/f2-networks/CMakeFiles/test_ipam.dir/tests/test_ipam.cpp.o
+[ 63%] Linking CXX executable test-scenes
+[ 24%] Linking CXX executable test_cidr
+[ 24%] Linking CXX executable test_ipam
+[ 63%] Built target test-scenes
+[ 64%] Building CXX object nimbus-api/CMakeFiles/nimbus-api.dir/src/RealCloudEngine.cpp.o
+[ 24%] Built target test_cidr
+[ 24%] Building CXX object nimbus-core/f2-networks/CMakeFiles/test_pairing.dir/test_pairing_autogen/mocs_compilation.cpp.o
+[ 24%] Built target test_ipam
+[ 24%] Building CXX object nimbus-core/f2-networks/CMakeFiles/test_pairing.dir/tests/test_pairing.cpp.o
+[ 24%] Building CXX object nimbus-core/f2-networks/CMakeFiles/test_security_group.dir/test_security_group_autogen/mocs_compilation.cpp.o
+[ 25%] Building CXX object nimbus-core/f2-networks/CMakeFiles/test_security_group.dir/tests/test_security_group.cpp.o
+[ 26%] Linking CXX executable test_pairing
+[ 26%] Linking CXX executable test_security_group
+[ 26%] Built target test_pairing
+[ 27%] Building CXX object nimbus-core/f3-scheduler/CMakeFiles/test_scheduler.dir/test_scheduler_autogen/mocs_compilation.cpp.o
+[ 27%] Building CXX object nimbus-core/f3-scheduler/CMakeFiles/test_scheduler.dir/tests/test_scheduler.cpp.o
+[ 27%] Built target test_security_group
+[ 27%] Building CXX object nimbus-core/f3-scheduler/CMakeFiles/test_strategies.dir/test_strategies_autogen/mocs_compilation.cpp.o
+[ 28%] Building CXX object nimbus-core/f3-scheduler/CMakeFiles/test_strategies.dir/tests/test_strategies.cpp.o
+[ 64%] Linking CXX static library libnimbus-api.a
+[ 64%] Built target nimbus-api
+[ 64%] Built target test-api_autogen_timestamp_deps
+[ 64%] Built target nimbus-api-server_autogen_timestamp_deps
+[ 64%] Built target test-api-tcp_autogen_timestamp_deps
+[ 64%] Built target test-api-protocol_autogen_timestamp_deps
+[ 64%] Built target test-api-real_engine_autogen_timestamp_deps
+[ 64%] Built target test-api-real_tcp_autogen_timestamp_deps
+[ 64%] Built target test-api-controller_restart_autogen_timestamp_deps
+[ 64%] Built target test-api-console_api_autogen_timestamp_deps
+[ 64%] Built target test-api-demo_boundaries_autogen_timestamp_deps
+[ 64%] Built target nimbus-chacal_autogen_timestamp_deps
+[ 65%] Automatic MOC and UIC for target nimbus-api-server
+[ 65%] Built target test-integration_autogen_timestamp_deps
+[ 65%] Automatic MOC and UIC for target test-api
+[ 65%] Built target nimbus-api-server_autogen
+[ 66%] Automatic MOC and UIC for target test-api-protocol
+[ 28%] Linking CXX executable test_scheduler
+[ 28%] Linking CXX executable test_strategies
+[ 28%] Built target test_scheduler
+[ 28%] Building CXX object nimbus-core/f4-controllers/CMakeFiles/test_autoscaler.dir/test_autoscaler_autogen/mocs_compilation.cpp.o
+[ 28%] Built target test_strategies
+[ 29%] Building CXX object nimbus-core/f4-controllers/CMakeFiles/test_autoscaler.dir/tests/test_autoscaler.cpp.o
+[ 30%] Building CXX object nimbus-core/f4-controllers/CMakeFiles/test_deployment.dir/test_deployment_autogen/mocs_compilation.cpp.o
+[ 30%] Building CXX object nimbus-core/f4-controllers/CMakeFiles/test_deployment.dir/tests/test_deployment.cpp.o
+[ 66%] Built target test-api_autogen
+[ 67%] Automatic MOC and UIC for target test-api-tcp
+[ 67%] Built target test-api-protocol_autogen
+[ 67%] Automatic MOC and UIC for target test-api-real_engine
+[ 67%] Built target test-api-real_engine_autogen
+[ 67%] Automatic MOC and UIC for target test-api-real_tcp
+[ 67%] Built target test-api-tcp_autogen
+[ 67%] Automatic MOC and UIC for target test-api-console_api
+[ 67%] Built target test-api-console_api_autogen
+[ 68%] Automatic MOC and UIC for target test-api-controller_restart
+[ 68%] Built target test-api-real_tcp_autogen
+[ 68%] Automatic MOC and UIC for target test-api-demo_boundaries
+[ 68%] Built target test-api-controller_restart_autogen
+[ 68%] Automatic MOC and UIC for target nimbus-chacal
+[ 68%] Built target test-api-demo_boundaries_autogen
+[ 68%] Built target nimbus-chacal_autogen
+[ 68%] Automatic MOC and UIC for target test-integration
+[ 68%] Building CXX object nimbus-api/CMakeFiles/nimbus-api-server.dir/nimbus-api-server_autogen/mocs_compilation.cpp.o
+[ 69%] Building CXX object nimbus-api/CMakeFiles/nimbus-api-server.dir/src/main.cpp.o
+[ 30%] Linking CXX executable test_autoscaler
+[ 69%] Built target test-integration_autogen
+[ 70%] Building CXX object nimbus-api/CMakeFiles/test-api.dir/test-api_autogen/mocs_compilation.cpp.o
+[ 30%] Built target test_autoscaler
+
+===== restart-verification =====
+COMMAND:[ 70%] Building CXX object nimbus-api/CMakeFiles/test-api.dir/tests/test_api_smoke.cpp.o
+ python3 scripts/verify-host-restart.py --binary build-final-debug/nimbus-api/nimbus-api-server
+START: 2026-12-10T15:41:08+01:00
+[ 31%] Building CXX object nimbus-core/f4-controllers/CMakeFiles/test_reconciler.dir/test_reconciler_autogen/mocs_compilation.cpp.o
+[ 31%] Building CXX object nimbus-core/f4-controllers/CMakeFiles/test_reconciler.dir/tests/test_reconciler.cpp.o
+Traceback (most recent call last):
+  File "/home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/scripts/verify-host-restart.py", line 162, in <module>
+    main()
+    ~~~~^^
+  File "/home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/scripts/verify-host-restart.py", line 28, in main
+    binary = args.binary.resolve(strict=True)
+  File "/usr/lib/python3.13/pathlib/_local.py", line 672, in resolve
+    return self.with_segments(os.path.realpath(self, strict=strict))
+                              ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+  File "<frozen posixpath>", line 451, in realpath
+FileNotFoundError: [Errno 2] No such file or directory: '/home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/build-final-debug/nimbus-api/nimbus-api-server'
+[ 32%] Linking CXX executable test_deployment
+EXIT: 1
+ELAPSED_SECONDS: 0
+END: 2026-12-10T15:41:08+01:00
+[ 32%] Built target test_deployment
+[ 33%] Building CXX object nimbus-core/f11-chaos/CMakeFiles/test_chaos_generator.dir/test_chaos_generator_autogen/mocs_compilation.cpp.o
+[ 33%] Building CXX object nimbus-core/f11-chaos/CMakeFiles/test_chaos_generator.dir/tests/test_chaos_generator.cpp.o
+[ 71%] Linking CXX executable test-api
+[ 71%] Linking CXX executable nimbus-api-server
+[ 33%] Linking CXX executable test_reconciler
+[ 33%] Built target test_reconciler
+[ 33%] Building CXX object nimbus-core/f1-resources/CMakeFiles/nimbus-f1.dir/nimbus-f1_autogen/mocs_compilation.cpp.o
+[ 34%] Building CXX object nimbus-core/f1-resources/CMakeFiles/nimbus-f1.dir/src/EngineDatabase.cpp.o
+[ 71%] Built target test-api
+[ 72%] Building CXX object nimbus-api/CMakeFiles/test-api-protocol.dir/test-api-protocol_autogen/mocs_compilation.cpp.o
+[ 72%] Building CXX object nimbus-api/CMakeFiles/test-api-protocol.dir/tests/test_protocol.cpp.o
+[ 35%] Linking CXX executable test_chaos_generator
+[ 72%] Built target nimbus-api-server
+[ 72%] Building CXX object nimbus-api/CMakeFiles/test-api-tcp.dir/test-api-tcp_autogen/mocs_compilation.cpp.o
+[ 73%] Building CXX object nimbus-api/CMakeFiles/test-api-tcp.dir/tests/test_tcp.cpp.o
+[ 35%] Built target test_chaos_generator
+[ 35%] Building CXX object nimbus-core/f1-resources/CMakeFiles/nimbus-f1.dir/src/ResourceModel.cpp.o
+[ 36%] Building CXX object nimbus-core/f1-resources/CMakeFiles/nimbus-f1.dir/src/ResourceStore.cpp.o
+[ 36%] Building CXX object nimbus-core/f1-resources/CMakeFiles/nimbus-f1.dir/generated/engine_schema.cpp.o
+[ 73%] Linking CXX executable test-api-protocol
+[ 73%] Built target test-api-protocol
+[ 73%] Building CXX object nimbus-api/CMakeFiles/test-api-real_engine.dir/test-api-real_engine_autogen/mocs_compilation.cpp.o
+[ 74%] Building CXX object nimbus-api/CMakeFiles/test-api-real_engine.dir/tests/test_real_engine.cpp.o
+[ 36%] Linking CXX static library libnimbus-f1.a
+[ 36%] Built target nimbus-f1
+[ 36%] Built target test_resources_autogen_timestamp_deps
+[ 36%] Built target nimbus-core_autogen_timestamp_deps
+[ 36%] Built target test_store_autogen_timestamp_deps
+[ 36%] Automatic MOC and UIC for target test_resources
+[ 36%] Automatic MOC and UIC for target nimbus-core
+[ 36%] Built target nimbus-core_autogen
+[ 36%] Automatic MOC and UIC for target test_store
+[ 36%] Built target test_resources_autogen
+[ 36%] Building CXX object nimbus-core/CMakeFiles/nimbus-core.dir/nimbus-core_autogen/mocs_compilation.cpp.o
+[ 37%] Building CXX object nimbus-core/CMakeFiles/nimbus-core.dir/src/core_version.cpp.o
+[ 37%] Built target test_store_autogen
+[ 37%] Building CXX object nimbus-core/CMakeFiles/nimbus-core.dir/src/iam/SecureToken.cpp.o
+[ 37%] Building CXX object nimbus-core/f1-resources/CMakeFiles/test_resources.dir/test_resources_autogen/mocs_compilation.cpp.o
+[ 37%] Building CXX object nimbus-core/f1-resources/CMakeFiles/test_resources.dir/tests/test_resources.cpp.o
+[ 37%] Building CXX object nimbus-core/CMakeFiles/nimbus-core.dir/src/iam/IamStore.cpp.o
+[ 74%] Linking CXX executable test-api-tcp
+[ 74%] Built target test-api-tcp
+[ 75%] Building CXX object nimbus-api/CMakeFiles/test-api-real_tcp.dir/test-api-real_tcp_autogen/mocs_compilation.cpp.o
+[ 75%] Building CXX object nimbus-api/CMakeFiles/test-api-real_tcp.dir/tests/test_real_tcp.cpp.o
+[ 75%] Linking CXX executable test-api-real_engine
+[ 75%] Built target test-api-real_engine
+[ 75%] Building CXX object nimbus-api/CMakeFiles/test-api-console_api.dir/test-api-console_api_autogen/mocs_compilation.cpp.o
+[ 75%] Building CXX object nimbus-api/CMakeFiles/test-api-console_api.dir/tests/test_console_api.cpp.o
+[ 38%] Linking CXX executable test_resources
+[ 38%] Built target test_resources
+[ 39%] Building CXX object nimbus-core/CMakeFiles/nimbus-core.dir/src/iam/PolicyJson.cpp.o
+[ 40%] Building CXX object nimbus-core/f1-resources/CMakeFiles/test_store.dir/test_store_autogen/mocs_compilation.cpp.o
+[ 40%] Building CXX object nimbus-core/f1-resources/CMakeFiles/test_store.dir/tests/test_store.cpp.o
+[ 40%] Building CXX object nimbus-core/CMakeFiles/nimbus-core.dir/src/iam/PolicyEngine.cpp.o
+[ 76%] Linking CXX executable test-api-real_tcp
+[ 77%] Linking CXX executable test-api-console_api
+[ 41%] Linking CXX executable test_store
+[ 41%] Built target test_store
+[ 42%] Building CXX object nimbus-core/CMakeFiles/nimbus-core.dir/src/iam/IamService.cpp.o
+[ 77%] Built target test-api-real_tcp
+[ 78%] Building CXX object nimbus-api/CMakeFiles/test-api-controller_restart.dir/test-api-controller_restart_autogen/mocs_compilation.cpp.o
+[ 78%] Building CXX object nimbus-api/CMakeFiles/test-api-controller_restart.dir/tests/test_controller_restart.cpp.o
+[ 78%] Built target test-api-console_api
+[ 78%] Building CXX object nimbus-api/CMakeFiles/test-api-demo_boundaries.dir/test-api-demo_boundaries_autogen/mocs_compilation.cpp.o
+[ 79%] Building CXX object nimbus-api/CMakeFiles/test-api-demo_boundaries.dir/tests/test_demo_boundaries.cpp.o
+[ 42%] Building CXX object nimbus-core/CMakeFiles/nimbus-core.dir/src/audit/AuditLog.cpp.o
+[ 79%] Linking CXX executable test-api-controller_restart
+[ 79%] Built target test-api-controller_restart
+[ 79%] Building CXX object chacal/CMakeFiles/nimbus-chacal.dir/nimbus-chacal_autogen/mocs_compilation.cpp.o
+[ 80%] Building CXX object chacal/CMakeFiles/nimbus-chacal.dir/src/Scenarios.cpp.o
+[ 42%] Building CXX object nimbus-core/CMakeFiles/nimbus-core.dir/src/secretvault/SecretVault.cpp.o
+[ 80%] Linking CXX executable test-api-demo_boundaries
+[ 43%] Building CXX object nimbus-core/CMakeFiles/nimbus-core.dir/src/privileges/PrivilegeAnalyzer.cpp.o
+[ 80%] Built target test-api-demo_boundaries
+[ 80%] Building CXX object tests/CMakeFiles/test-integration.dir/test-integration_autogen/mocs_compilation.cpp.o
+[ 80%] Building CXX object tests/CMakeFiles/test-integration.dir/integration/test_integration_smoke.cpp.o
+[ 80%] Linking CXX static library libnimbus-chacal.a
+[ 80%] Built target nimbus-chacal
+[ 80%] Built target nimbus-demo_autogen_timestamp_deps
+[ 80%] Built target chacal_autogen_timestamp_deps
+[ 80%] Built target test-chacal_autogen_timestamp_deps
+[ 81%] Automatic MOC and UIC for target nimbus-demo
+[ 81%] Built target nimbus-demo_autogen
+[ 81%] Automatic MOC and UIC for target chacal
+[ 81%] Built target chacal_autogen
+[ 81%] Automatic MOC and UIC for target test-chacal
+[ 43%] Building CXX object nimbus-core/CMakeFiles/nimbus-core.dir/src/billing/Metering.cpp.o
+[ 81%] Built target test-chacal_autogen
+[ 81%] Building CXX object demonstration/CMakeFiles/nimbus-demo.dir/nimbus-demo_autogen/mocs_compilation.cpp.o
+[ 82%] Building CXX object demonstration/CMakeFiles/nimbus-demo.dir/src/Runner.cpp.o
+[ 83%] Linking CXX executable test-integration
+[ 83%] Built target test-integration
+[ 83%] Building CXX object chacal/CMakeFiles/chacal.dir/chacal_autogen/mocs_compilation.cpp.o
+[ 83%] Building CXX object chacal/CMakeFiles/chacal.dir/src/main.cpp.o
+[ 44%] Linking CXX static library libnimbus-core.a
+[ 44%] Built target nimbus-core
+[ 44%] Built target test-core_autogen_timestamp_deps
+[ 44%] Built target test-core-iam_policy_autogen_timestamp_deps
+[ 44%] Built target test-core-iam_persistence_autogen_timestamp_deps
+[ 44%] Built target test-core-iam_sessions_autogen_timestamp_deps
+[ 44%] Built target test-core-secrets_autogen_timestamp_deps
+[ 44%] Built target test-core-audit_autogen_timestamp_deps
+[ 44%] Built target test-core-privileges_autogen_timestamp_deps
+[ 44%] Built target test-core-billing_autogen_timestamp_deps
+[ 44%] Built target nimbus-hotes_autogen_timestamp_deps
+[ 45%] Automatic MOC and UIC for target test-core
+[ 46%] Automatic MOC and UIC for target test-core-iam_policy
+[ 46%] Built target test-core_autogen
+[ 46%] Automatic MOC and UIC for target test-core-iam_persistence
+[ 46%] Built target test-core-iam_policy_autogen
+[ 46%] Automatic MOC and UIC for target test-core-iam_sessions
+[ 84%] Linking CXX executable chacal
+[ 46%] Built target test-core-iam_persistence_autogen
+[ 46%] Built target test-core-iam_sessions_autogen
+[ 46%] Automatic MOC and UIC for target test-core-audit
+[ 46%] Automatic MOC and UIC for target test-core-secrets
+[ 46%] Built target test-core-secrets_autogen
+[ 47%] Automatic MOC and UIC for target test-core-privileges
+[ 84%] Built target chacal
+[ 84%] Building CXX object chacal/CMakeFiles/test-chacal.dir/test-chacal_autogen/mocs_compilation.cpp.o
+[ 85%] Building CXX object chacal/CMakeFiles/test-chacal.dir/tests/test_scenarios.cpp.o
+[ 47%] Built target test-core-audit_autogen
+[ 48%] Automatic MOC and UIC for target test-core-billing
+[ 48%] Built target test-core-privileges_autogen
+[ 48%] Automatic MOC and UIC for target nimbus-hotes
+[ 48%] Built target nimbus-hotes_autogen
+[ 49%] Building CXX object nimbus-core/CMakeFiles/test-core.dir/test-core_autogen/mocs_compilation.cpp.o
+[ 85%] Linking CXX static library libnimbus-demo.a
+[ 49%] Building CXX object nimbus-core/CMakeFiles/test-core.dir/tests/test_core_smoke.cpp.o
+[ 85%] Built target nimbus-demo
+[ 85%] Built target nimbus-demonstration_autogen_timestamp_deps
+[ 85%] Built target nimbus-console-ui_autogen_timestamp_deps
+[ 85%] Automatic MOC and UIC for target nimbus-demonstration
+[ 85%] Built target nimbus-demonstration_autogen
+[ 85%] Automatic MOC and UIC for target nimbus-console-ui
+[ 49%] Built target test-core-billing_autogen
+[ 49%] Building CXX object nimbus-core/CMakeFiles/test-core-iam_policy.dir/test-core-iam_policy_autogen/mocs_compilation.cpp.o
+[ 50%] Building CXX object nimbus-core/CMakeFiles/test-core-iam_policy.dir/tests/test_iam_policy.cpp.o
+[ 85%] Built target nimbus-console-ui_autogen
+[ 85%] Building CXX object demonstration/CMakeFiles/nimbus-demonstration.dir/nimbus-demonstration_autogen/mocs_compilation.cpp.o
+[ 85%] Building CXX object demonstration/CMakeFiles/nimbus-demonstration.dir/src/main.cpp.o
+[ 85%] Linking CXX executable test-chacal
+[ 50%] Linking CXX executable test-core
+[ 86%] Linking CXX executable nimbus-demonstration
+[ 50%] Built target test-core
+[ 50%] Building CXX object nimbus-core/CMakeFiles/test-core-iam_persistence.dir/test-core-iam_persistence_autogen/mocs_compilation.cpp.o
+[ 50%] Building CXX object nimbus-core/CMakeFiles/test-core-iam_persistence.dir/tests/test_iam_persistence.cpp.o
+[ 86%] Built target test-chacal
+[ 86%] Automatic RCC for resources.qrc
+[ 86%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/nimbus-console-ui_autogen/mocs_compilation.cpp.o
+[ 86%] Built target nimbus-demonstration
+[ 87%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/src/MainWindow.cpp.o
+[ 50%] Linking CXX executable test-core-iam_policy
+[ 50%] Built target test-core-iam_policy
+[ 50%] Building CXX object nimbus-core/CMakeFiles/test-core-iam_sessions.dir/test-core-iam_sessions_autogen/mocs_compilation.cpp.o
+[ 50%] Building CXX object nimbus-core/CMakeFiles/test-core-iam_sessions.dir/tests/test_iam_sessions.cpp.o
+[ 87%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/src/ResourceModel.cpp.o
+[ 51%] Linking CXX executable test-core-iam_persistence
+[ 51%] Built target test-core-iam_persistence
+[ 52%] Building CXX object nimbus-core/CMakeFiles/test-core-audit.dir/test-core-audit_autogen/mocs_compilation.cpp.o
+[ 52%] Building CXX object nimbus-core/CMakeFiles/test-core-audit.dir/tests/test_audit.cpp.o
+[ 88%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/src/ApiSession.cpp.o
+[ 88%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/src/Components.cpp.o
+[ 53%] Linking CXX executable test-core-iam_sessions
+[ 53%] Built target test-core-iam_sessions
+[ 53%] Building CXX object nimbus-core/CMakeFiles/test-core-secrets.dir/test-core-secrets_autogen/mocs_compilation.cpp.o
+[ 54%] Building CXX object nimbus-core/CMakeFiles/test-core-secrets.dir/tests/test_secrets.cpp.o
+[ 88%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/src/DesignTokens.cpp.o
+[ 89%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/src/Theme.cpp.o
+[ 89%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/src/PagesCommon.cpp.o
+[ 55%] Linking CXX executable test-core-audit
+[ 55%] Built target test-core-audit
+[ 56%] Building CXX object nimbus-core/CMakeFiles/test-core-privileges.dir/test-core-privileges_autogen/mocs_compilation.cpp.o
+[ 56%] Building CXX object nimbus-core/CMakeFiles/test-core-privileges.dir/tests/test_privileges.cpp.o
+[ 90%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/src/PagesLogin.cpp.o
+[ 56%] Linking CXX executable test-core-secrets
+[ 90%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/src/PagesOverview.cpp.o
+[ 56%] Built target test-core-secrets
+[ 56%] Building CXX object nimbus-core/CMakeFiles/test-core-billing.dir/test-core-billing_autogen/mocs_compilation.cpp.o
+[ 57%] Building CXX object nimbus-core/CMakeFiles/test-core-billing.dir/tests/test_billing.cpp.o
+[ 90%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/src/PagesResources.cpp.o
+[ 91%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/src/PagesIdentity.cpp.o
+[ 57%] Linking CXX executable test-core-privileges
+[ 57%] Built target test-core-privileges
+[ 57%] Building CXX object hotes/CMakeFiles/nimbus-hotes.dir/nimbus-hotes_autogen/mocs_compilation.cpp.o
+[ 57%] Building CXX object hotes/CMakeFiles/nimbus-hotes.dir/src/Scenes.cpp.o
+[ 57%] Linking CXX executable test-core-billing
+[ 57%] Built target test-core-billing
+[ 58%] Building CXX object hotes/CMakeFiles/nimbus-hotes.dir/src/Simulation.cpp.o
+[ 91%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/src/PagesSecurity.cpp.o
+[ 91%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/src/PagesSecrets.cpp.o
+[ 58%] Linking CXX static library libnimbus-hotes.a
+[ 92%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/src/PagesBilling.cpp.o
+[ 58%] Built target nimbus-hotes
+[ 58%] Built target hotes_autogen_timestamp_deps
+[ 58%] Built target test-scenes_autogen_timestamp_deps
+[ 58%] Built target nimbus-api_autogen_timestamp_deps
+[ 59%] Automatic MOC and UIC for target hotes
+[ 60%] Automatic MOC and UIC for target test-scenes
+[ 60%] Built target hotes_autogen
+[ 60%] Automatic MOC and UIC for target nimbus-api
+[ 60%] Built target nimbus-api_autogen
+[ 60%] Building CXX object hotes/CMakeFiles/hotes.dir/hotes_autogen/mocs_compilation.cpp.o
+[ 61%] Building CXX object hotes/CMakeFiles/hotes.dir/src/main.cpp.o
+[ 92%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/src/PagesLab.cpp.o
+[ 61%] Built target test-scenes_autogen
+[ 61%] Building CXX object nimbus-api/CMakeFiles/nimbus-api.dir/nimbus-api_autogen/mocs_compilation.cpp.o
+[ 61%] Building CXX object nimbus-api/CMakeFiles/nimbus-api.dir/src/api_version.cpp.o
+[ 62%] Building CXX object nimbus-api/CMakeFiles/nimbus-api.dir/src/Protocol.cpp.o
+[ 62%] Linking CXX executable hotes
+[ 62%] Built target hotes
+[ 63%] Building CXX object hotes/CMakeFiles/test-scenes.dir/test-scenes_autogen/mocs_compilation.cpp.o
+[ 63%] Building CXX object hotes/CMakeFiles/test-scenes.dir/tests/test_scenes.cpp.o
+[ 93%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/nimbus-console-ui_autogen/EWIEGA46WW/qrc_resources.cpp.o
+[ 63%] Building CXX object nimbus-api/CMakeFiles/nimbus-api.dir/src/Server.cpp.o
+[ 93%] Linking CXX static library libnimbus-console-ui.a
+[ 93%] Built target nimbus-console-ui
+[ 93%] Built target test-console_autogen_timestamp_deps
+[ 93%] Built target nimbus-console_autogen_timestamp_deps
+[ 93%] Built target test-console-workflows_autogen_timestamp_deps
+[ 94%] Automatic MOC and UIC for target test-console
+[ 95%] Automatic MOC and UIC for target nimbus-console
+[ 95%] Built target nimbus-console_autogen
+[ 95%] Automatic MOC and UIC for target test-console-workflows
+[ 63%] Linking CXX executable test-scenes
+[ 95%] Built target test-console_autogen
+[ 96%] Building CXX object nimbus-console/CMakeFiles/nimbus-console.dir/nimbus-console_autogen/mocs_compilation.cpp.o
+[ 96%] Building CXX object nimbus-console/CMakeFiles/nimbus-console.dir/src/main.cpp.o
+[ 96%] Built target test-console-workflows_autogen
+[ 97%] Building CXX object nimbus-console/CMakeFiles/test-console.dir/test-console_autogen/mocs_compilation.cpp.o
+[ 97%] Building CXX object nimbus-console/CMakeFiles/test-console.dir/tests/test_console.cpp.o
+[ 63%] Built target test-scenes
+[ 64%] Building CXX object nimbus-api/CMakeFiles/nimbus-api.dir/src/RealCloudEngine.cpp.o
+[ 98%] Linking CXX executable nimbus-console
+[ 98%] Built target nimbus-console
+[ 98%] Building CXX object nimbus-console/CMakeFiles/test-console-workflows.dir/test-console-workflows_autogen/mocs_compilation.cpp.o
+[ 98%] Building CXX object nimbus-console/CMakeFiles/test-console-workflows.dir/tests/test_workflows.cpp.o
+[ 99%] Linking CXX executable test-console
+[ 99%] Built target test-console
+[ 64%] Linking CXX static library libnimbus-api.a
+[ 64%] Built target nimbus-api
+[ 64%] Built target nimbus-api-server_autogen_timestamp_deps
+[ 64%] Built target test-api_autogen_timestamp_deps
+[ 64%] Built target test-api-tcp_autogen_timestamp_deps
+[ 64%] Built target test-api-protocol_autogen_timestamp_deps
+[ 64%] Built target test-api-real_engine_autogen_timestamp_deps
+[ 64%] Built target test-api-real_tcp_autogen_timestamp_deps
+[ 64%] Built target test-api-console_api_autogen_timestamp_deps
+[ 64%] Built target test-api-controller_restart_autogen_timestamp_deps
+[ 64%] Built target test-api-demo_boundaries_autogen_timestamp_deps
+[ 64%] Built target nimbus-chacal_autogen_timestamp_deps
+[ 64%] Built target test-integration_autogen_timestamp_deps
+[ 65%] Automatic MOC and UIC for target nimbus-api-server
+[ 65%] Automatic MOC and UIC for target test-api
+[ 65%] Built target nimbus-api-server_autogen
+[ 66%] Automatic MOC and UIC for target test-api-protocol
+[ 66%] Built target test-api_autogen
+[ 67%] Automatic MOC and UIC for target test-api-tcp
+[ 67%] Built target test-api-protocol_autogen
+[ 67%] Automatic MOC and UIC for target test-api-real_engine
+[ 67%] Built target test-api-tcp_autogen
+[ 67%] Automatic MOC and UIC for target test-api-real_tcp
+[ 67%] Built target test-api-real_engine_autogen
+[ 67%] Automatic MOC and UIC for target test-api-console_api
+[100%] Linking CXX executable test-console-workflows
+[ 67%] Built target test-api-real_tcp_autogen
+[ 68%] Automatic MOC and UIC for target test-api-controller_restart
+[ 68%] Built target test-api-console_api_autogen
+[ 68%] Automatic MOC and UIC for target test-api-demo_boundaries
+[100%] Built target test-console-workflows
+EXIT: 0
+ELAPSED_SECONDS: 478
+END: 2026-12-10T15:45:37+01:00
+
+===== debug-ctest =====
+COMMAND: env QT_QPA_PLATFORM=offscreen ctest --test-dir build-final-debug --output-on-failure
+START: 2026-12-10T15:45:37+01:00
+Internal ctest changing into directory: /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/build-final-debug
+Test project /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/build-final-debug
+      Start  1: contracts.ids
+ 1/44 Test  #1: contracts.ids ....................   Passed    0.01 sec
+      Start  2: contracts.clock
+ 2/44 Test  #2: contracts.clock ..................   Passed    0.01 sec
+      Start  3: contracts.result
+ 3/44 Test  #3: contracts.result .................   Passed    0.01 sec
+      Start  4: core.unit
+ 4/44 Test  #4: core.unit ........................   Passed    0.03 sec
+      Start  5: core.iam_policy
+[ 68%] Built target test-api-controller_restart_autogen
+[ 68%] Automatic MOC and UIC for target nimbus-chacal
+[ 68%] Built target nimbus-chacal_autogen
+[ 68%] Automatic MOC and UIC for target test-integration
+[ 68%] Built target test-api-demo_boundaries_autogen
+[ 68%] Building CXX object nimbus-api/CMakeFiles/nimbus-api-server.dir/nimbus-api-server_autogen/mocs_compilation.cpp.o
+[ 69%] Building CXX object nimbus-api/CMakeFiles/nimbus-api-server.dir/src/main.cpp.o
+ 5/44 Test  #5: core.iam_policy ..................   Passed    0.64 sec
+      Start  6: core.iam_persistence
+ 6/44 Test  #6: core.iam_persistence .............   Passed    0.90 sec
+      Start  7: core.iam_sessions
+[ 69%] Built target test-integration_autogen
+[ 70%] Building CXX object nimbus-api/CMakeFiles/test-api.dir/test-api_autogen/mocs_compilation.cpp.o
+[ 70%] Building CXX object nimbus-api/CMakeFiles/test-api.dir/tests/test_api_smoke.cpp.o
+[ 71%] Linking CXX executable test-api
+[ 71%] Built target test-api
+[ 72%] Building CXX object nimbus-api/CMakeFiles/test-api-protocol.dir/test-api-protocol_autogen/mocs_compilation.cpp.o
+[ 72%] Building CXX object nimbus-api/CMakeFiles/test-api-protocol.dir/tests/test_protocol.cpp.o
+[ 72%] Linking CXX executable nimbus-api-server
+[ 72%] Built target nimbus-api-server
+[ 72%] Building CXX object nimbus-api/CMakeFiles/test-api-tcp.dir/test-api-tcp_autogen/mocs_compilation.cpp.o
+[ 73%] Building CXX object nimbus-api/CMakeFiles/test-api-tcp.dir/tests/test_tcp.cpp.o
+[ 73%] Linking CXX executable test-api-protocol
+[ 73%] Built target test-api-protocol
+[ 73%] Building CXX object nimbus-api/CMakeFiles/test-api-real_engine.dir/test-api-real_engine_autogen/mocs_compilation.cpp.o
+[ 74%] Building CXX object nimbus-api/CMakeFiles/test-api-real_engine.dir/tests/test_real_engine.cpp.o
+[ 74%] Linking CXX executable test-api-tcp
+[ 74%] Built target test-api-tcp
+[ 75%] Building CXX object nimbus-api/CMakeFiles/test-api-real_tcp.dir/test-api-real_tcp_autogen/mocs_compilation.cpp.o
+[ 75%] Building CXX object nimbus-api/CMakeFiles/test-api-real_tcp.dir/tests/test_real_tcp.cpp.o
+[ 75%] Linking CXX executable test-api-real_engine
+[ 75%] Built target test-api-real_engine
+[ 75%] Building CXX object nimbus-api/CMakeFiles/test-api-console_api.dir/test-api-console_api_autogen/mocs_compilation.cpp.o
+[ 75%] Building CXX object nimbus-api/CMakeFiles/test-api-console_api.dir/tests/test_console_api.cpp.o
+[ 76%] Linking CXX executable test-api-console_api
+[ 77%] Linking CXX executable test-api-real_tcp
+[ 77%] Built target test-api-console_api
+[ 78%] Building CXX object nimbus-api/CMakeFiles/test-api-controller_restart.dir/test-api-controller_restart_autogen/mocs_compilation.cpp.o
+[ 78%] Building CXX object nimbus-api/CMakeFiles/test-api-controller_restart.dir/tests/test_controller_restart.cpp.o
+[ 78%] Built target test-api-real_tcp
+[ 78%] Building CXX object nimbus-api/CMakeFiles/test-api-demo_boundaries.dir/test-api-demo_boundaries_autogen/mocs_compilation.cpp.o
+[ 79%] Building CXX object nimbus-api/CMakeFiles/test-api-demo_boundaries.dir/tests/test_demo_boundaries.cpp.o
+[ 79%] Linking CXX executable test-api-controller_restart
+[ 79%] Linking CXX executable test-api-demo_boundaries
+[ 79%] Built target test-api-controller_restart
+[ 79%] Building CXX object chacal/CMakeFiles/nimbus-chacal.dir/nimbus-chacal_autogen/mocs_compilation.cpp.o
+[ 80%] Building CXX object chacal/CMakeFiles/nimbus-chacal.dir/src/Scenarios.cpp.o
+[ 80%] Built target test-api-demo_boundaries
+[ 80%] Building CXX object tests/CMakeFiles/test-integration.dir/test-integration_autogen/mocs_compilation.cpp.o
+[ 80%] Building CXX object tests/CMakeFiles/test-integration.dir/integration/test_integration_smoke.cpp.o
+ 7/44 Test  #7: core.iam_sessions ................   Passed   85.85 sec
+      Start  8: core.audit
+ 8/44 Test  #8: core.audit .......................   Passed    3.69 sec
+      Start  9: core.secrets
+ 9/44 Test  #9: core.secrets .....................   Passed    0.13 sec
+      Start 10: core.privileges
+10/44 Test #10: core.privileges ..................   Passed    0.05 sec
+      Start 11: core.billing
+11/44 Test #11: core.billing .....................   Passed    0.11 sec
+      Start 12: f1.resources
+12/44 Test #12: f1.resources .....................   Passed    0.01 sec
+      Start 13: f1.store
+13/44 Test #13: f1.store .........................   Passed    0.10 sec
+      Start 14: f2.cidr
+14/44 Test #14: f2.cidr ..........................   Passed    0.01 sec
+      Start 15: f2.ipam
+15/44 Test #15: f2.ipam ..........................   Passed    0.01 sec
+      Start 16: f2.pairing
+16/44 Test #16: f2.pairing .......................   Passed    0.01 sec
+      Start 17: f2.security_group
+17/44 Test #17: f2.security_group ................   Passed    0.01 sec
+      Start 18: f3.scheduler
+18/44 Test #18: f3.scheduler .....................   Passed    0.01 sec
+      Start 19: f3.strategies
+19/44 Test #19: f3.strategies ....................   Passed    0.01 sec
+      Start 20: f4.autoscaler
+20/44 Test #20: f4.autoscaler ....................   Passed    0.01 sec
+      Start 21: f4.deployment
+21/44 Test #21: f4.deployment ....................   Passed    0.01 sec
+      Start 22: f4.reconciler
+22/44 Test #22: f4.reconciler ....................   Passed    0.01 sec
+      Start 23: f11.chaos_generator
+23/44 Test #23: f11.chaos_generator ..............   Passed    0.01 sec
+      Start 24: hotes.scenes
+24/44 Test #24: hotes.scenes .....................   Passed    0.07 sec
+      Start 25: api.unit
+25/44 Test #25: api.unit .........................   Passed    0.02 sec
+      Start 26: api.protocol
+26/44 Test #26: api.protocol .....................   Passed    0.25 sec
+      Start 27: api.tcp
+[ 80%] Linking CXX static library libnimbus-chacal.a
+[ 80%] Built target nimbus-chacal
+[ 80%] Built target nimbus-demo_autogen_timestamp_deps
+[ 80%] Built target chacal_autogen_timestamp_deps
+[ 80%] Built target test-chacal_autogen_timestamp_deps
+[ 81%] Automatic MOC and UIC for target nimbus-demo
+[ 81%] Built target nimbus-demo_autogen
+[ 81%] Automatic MOC and UIC for target chacal
+[ 81%] Built target chacal_autogen
+27/44 Test #27: api.tcp ..........................   Passed    0.94 sec
+      Start 28: api.real_engine
+[ 81%] Automatic MOC and UIC for target test-chacal
+28/44 Test #28: api.real_engine ..................   Passed    0.28 sec
+      Start 29: api.real_tcp
+[ 81%] Built target test-chacal_autogen
+[ 81%] Building CXX object demonstration/CMakeFiles/nimbus-demo.dir/nimbus-demo_autogen/mocs_compilation.cpp.o
+[ 82%] Building CXX object demonstration/CMakeFiles/nimbus-demo.dir/src/Runner.cpp.o
+[ 83%] Linking CXX executable test-integration
+[ 83%] Built target test-integration
+[ 83%] Building CXX object chacal/CMakeFiles/chacal.dir/chacal_autogen/mocs_compilation.cpp.o
+[ 83%] Building CXX object chacal/CMakeFiles/chacal.dir/src/main.cpp.o
+29/44 Test #29: api.real_tcp .....................   Passed    7.52 sec
+      Start 30: api.console_api
+30/44 Test #30: api.console_api ..................   Passed    0.42 sec
+      Start 31: api.controller_restart
+31/44 Test #31: api.controller_restart ...........   Passed    0.55 sec
+      Start 32: api.demo_boundaries
+32/44 Test #32: api.demo_boundaries ..............   Passed    0.17 sec
+      Start 33: demonstration.all
+[ 84%] Linking CXX executable chacal
+[ 84%] Built target chacal
+[ 84%] Building CXX object chacal/CMakeFiles/test-chacal.dir/test-chacal_autogen/mocs_compilation.cpp.o
+[ 85%] Building CXX object chacal/CMakeFiles/test-chacal.dir/tests/test_scenarios.cpp.o
+[ 85%] Linking CXX static library libnimbus-demo.a
+[ 85%] Built target nimbus-demo
+[ 85%] Built target nimbus-demonstration_autogen_timestamp_deps
+[ 85%] Built target nimbus-console-ui_autogen_timestamp_deps
+[ 85%] Automatic MOC and UIC for target nimbus-demonstration
+[ 85%] Built target nimbus-demonstration_autogen
+[ 85%] Automatic MOC and UIC for target nimbus-console-ui
+[ 85%] Built target nimbus-console-ui_autogen
+[ 85%] Building CXX object demonstration/CMakeFiles/nimbus-demonstration.dir/nimbus-demonstration_autogen/mocs_compilation.cpp.o
+[ 85%] Building CXX object demonstration/CMakeFiles/nimbus-demonstration.dir/src/main.cpp.o
+[ 85%] Linking CXX executable test-chacal
+[ 85%] Built target test-chacal
+[ 85%] Automatic RCC for resources.qrc
+[ 85%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/nimbus-console-ui_autogen/mocs_compilation.cpp.o
+[ 86%] Linking CXX executable nimbus-demonstration
+[ 86%] Built target nimbus-demonstration
+[ 87%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/src/MainWindow.cpp.o
+[ 87%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/src/ResourceModel.cpp.o
+[ 88%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/src/ApiSession.cpp.o
+[ 88%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/src/Components.cpp.o
+[ 88%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/src/DesignTokens.cpp.o
+[ 89%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/src/Theme.cpp.o
+[ 89%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/src/PagesCommon.cpp.o
+[ 90%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/src/PagesLogin.cpp.o
+[ 90%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/src/PagesOverview.cpp.o
+[ 90%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/src/PagesResources.cpp.o
+[ 91%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/src/PagesIdentity.cpp.o
+[ 91%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/src/PagesSecurity.cpp.o
+[ 91%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/src/PagesSecrets.cpp.o
+33/44 Test #33: demonstration.all ................   Passed   82.84 sec
+      Start 34: demonstration.scene-1
+34/44 Test #34: demonstration.scene-1 ............   Passed    2.17 sec
+      Start 35: demonstration.scene-2
+[ 92%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/src/PagesBilling.cpp.o
+35/44 Test #35: demonstration.scene-2 ............   Passed    1.64 sec
+      Start 36: demonstration.scene-3
+[ 92%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/src/PagesLab.cpp.o
+36/44 Test #36: demonstration.scene-3 ............   Passed    1.95 sec
+      Start 37: demonstration.scene-4
+37/44 Test #37: demonstration.scene-4 ............   Passed    3.52 sec
+      Start 38: demonstration.scene-5
+38/44 Test #38: demonstration.scene-5 ............   Passed    1.81 sec
+      Start 39: demonstration.scene-6
+39/44 Test #39: demonstration.scene-6 ............   Passed    0.50 sec
+      Start 40: demonstration.scene-7
+[ 93%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/nimbus-console-ui_autogen/EWIEGA46WW/qrc_resources.cpp.o
+[ 93%] Linking CXX static library libnimbus-console-ui.a
+[ 93%] Built target nimbus-console-ui
+[ 93%] Built target test-console_autogen_timestamp_deps
+[ 93%] Built target nimbus-console_autogen_timestamp_deps
+[ 93%] Built target test-console-workflows_autogen_timestamp_deps
+[ 94%] Automatic MOC and UIC for target test-console
+[ 95%] Automatic MOC and UIC for target nimbus-console
+[ 95%] Built target nimbus-console_autogen
+[ 95%] Automatic MOC and UIC for target test-console-workflows
+40/44 Test #40: demonstration.scene-7 ............   Passed   10.04 sec
+      Start 41: console.preview
+[ 95%] Built target test-console_autogen
+[ 96%] Building CXX object nimbus-console/CMakeFiles/nimbus-console.dir/nimbus-console_autogen/mocs_compilation.cpp.o
+[ 96%] Building CXX object nimbus-console/CMakeFiles/nimbus-console.dir/src/main.cpp.o
+[ 96%] Built target test-console-workflows_autogen
+[ 97%] Building CXX object nimbus-console/CMakeFiles/test-console.dir/test-console_autogen/mocs_compilation.cpp.o
+[ 97%] Building CXX object nimbus-console/CMakeFiles/test-console.dir/tests/test_console.cpp.o
+41/44 Test #41: console.preview ..................   Passed    1.65 sec
+      Start 42: console.workflows
+[ 98%] Linking CXX executable nimbus-console
+[ 98%] Built target nimbus-console
+[ 98%] Building CXX object nimbus-console/CMakeFiles/test-console-workflows.dir/test-console-workflows_autogen/mocs_compilation.cpp.o
+[ 98%] Building CXX object nimbus-console/CMakeFiles/test-console-workflows.dir/tests/test_workflows.cpp.o
+[ 99%] Linking CXX executable test-console
+[ 99%] Built target test-console
+[100%] Linking CXX executable test-console-workflows
+[100%] Built target test-console-workflows
+EXIT: 0
+ELAPSED_SECONDS: 614
+END: 2026-12-10T15:49:30+01:00
+
+===== asan-ctest =====
+COMMAND: env ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 QT_QPA_PLATFORM=offscreen ctest --test-dir build-final-asan --output-on-failure
+START: 2026-12-10T15:49:30+01:00
+Internal ctest changing into directory: /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/build-final-asan
+Test project /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/build-final-asan
+      Start  1: contracts.ids
+ 1/44 Test  #1: contracts.ids ....................   Passed    0.02 sec
+      Start  2: contracts.clock
+ 2/44 Test  #2: contracts.clock ..................   Passed    0.02 sec
+      Start  3: contracts.result
+ 3/44 Test  #3: contracts.result .................   Passed    0.02 sec
+      Start  4: core.unit
+ 4/44 Test  #4: core.unit ........................   Passed    0.03 sec
+      Start  5: core.iam_policy
+ 5/44 Test  #5: core.iam_policy ..................   Passed    0.98 sec
+      Start  6: core.iam_persistence
+ 6/44 Test  #6: core.iam_persistence .............   Passed    0.34 sec
+      Start  7: core.iam_sessions
+42/44 Test #42: console.workflows ................   Passed   87.56 sec
+      Start 43: chacal.scenarios
+43/44 Test #43: chacal.scenarios .................   Passed    0.04 sec
+      Start 44: integration.smoke
+44/44 Test #44: integration.smoke ................   Passed    0.01 sec
+
+100% tests passed, 0 tests failed out of 44
+
+Total Test time (real) = 295.65 sec
+EXIT: 0
+ELAPSED_SECONDS: 296
+END: 2026-12-10T15:50:33+01:00
+ 7/44 Test  #7: core.iam_sessions ................   Passed   96.88 sec
+      Start  8: core.audit
+ 8/44 Test  #8: core.audit .......................   Passed    2.55 sec
+      Start  9: core.secrets
+ 9/44 Test  #9: core.secrets .....................   Passed    0.20 sec
+      Start 10: core.privileges
+10/44 Test #10: core.privileges ..................   Passed    0.07 sec
+      Start 11: core.billing
+11/44 Test #11: core.billing .....................   Passed    0.18 sec
+      Start 12: f1.resources
+12/44 Test #12: f1.resources .....................   Passed    0.02 sec
+      Start 13: f1.store
+13/44 Test #13: f1.store .........................   Passed    0.22 sec
+      Start 14: f2.cidr
+14/44 Test #14: f2.cidr ..........................   Passed    0.04 sec
+      Start 15: f2.ipam
+15/44 Test #15: f2.ipam ..........................   Passed    0.02 sec
+      Start 16: f2.pairing
+16/44 Test #16: f2.pairing .......................   Passed    0.02 sec
+      Start 17: f2.security_group
+17/44 Test #17: f2.security_group ................   Passed    0.02 sec
+      Start 18: f3.scheduler
+18/44 Test #18: f3.scheduler .....................   Passed    0.02 sec
+      Start 19: f3.strategies
+19/44 Test #19: f3.strategies ....................   Passed    0.02 sec
+      Start 20: f4.autoscaler
+20/44 Test #20: f4.autoscaler ....................   Passed    0.02 sec
+      Start 21: f4.deployment
+21/44 Test #21: f4.deployment ....................   Passed    0.03 sec
+      Start 22: f4.reconciler
+22/44 Test #22: f4.reconciler ....................   Passed    0.02 sec
+      Start 23: f11.chaos_generator
+23/44 Test #23: f11.chaos_generator ..............   Passed    0.03 sec
+      Start 24: hotes.scenes
+24/44 Test #24: hotes.scenes .....................   Passed    0.12 sec
+      Start 25: api.unit
+25/44 Test #25: api.unit .........................   Passed    0.04 sec
+      Start 26: api.protocol
+26/44 Test #26: api.protocol .....................   Passed    0.62 sec
+      Start 27: api.tcp
+27/44 Test #27: api.tcp ..........................   Passed    1.43 sec
+      Start 28: api.real_engine
+28/44 Test #28: api.real_engine ..................   Passed    0.46 sec
+      Start 29: api.real_tcp
+29/44 Test #29: api.real_tcp .....................   Passed    5.37 sec
+      Start 30: api.console_api
+30/44 Test #30: api.console_api ..................   Passed    0.55 sec
+      Start 31: api.controller_restart
+31/44 Test #31: api.controller_restart ...........   Passed    0.74 sec
+      Start 32: api.demo_boundaries
+32/44 Test #32: api.demo_boundaries ..............   Passed    0.26 sec
+      Start 33: demonstration.all
+33/44 Test #33: demonstration.all ................   Passed   65.38 sec
+      Start 34: demonstration.scene-1
+34/44 Test #34: demonstration.scene-1 ............   Passed    2.58 sec
+      Start 35: demonstration.scene-2
+35/44 Test #35: demonstration.scene-2 ............   Passed    1.23 sec
+      Start 36: demonstration.scene-3
+36/44 Test #36: demonstration.scene-3 ............   Passed    1.38 sec
+      Start 37: demonstration.scene-4
+37/44 Test #37: demonstration.scene-4 ............   Passed    2.76 sec
+      Start 38: demonstration.scene-5
+38/44 Test #38: demonstration.scene-5 ............   Passed    1.65 sec
+      Start 39: demonstration.scene-6
+39/44 Test #39: demonstration.scene-6 ............   Passed    2.69 sec
+      Start 40: demonstration.scene-7
+40/44 Test #40: demonstration.scene-7 ............   Passed   15.13 sec
+      Start 41: console.preview
+41/44 Test #41: console.preview ..................   Passed    1.97 sec
+      Start 42: console.workflows
+42/44 Test #42: console.workflows ................   Passed  102.33 sec
+      Start 43: chacal.scenarios
+43/44 Test #43: chacal.scenarios .................   Passed    0.05 sec
+      Start 44: integration.smoke
+44/44 Test #44: integration.smoke ................   Passed    0.05 sec
+
+100% tests passed, 0 tests failed out of 44
+
+Total Test time (real) = 308.59 sec
+EXIT: 0
+ELAPSED_SECONDS: 309
+END: 2026-12-10T15:54:39+01:00
+
+===== tsan-config =====
+COMMAND: cmake --preset tsan -B build-final-tsan -DNIMBUS_WERROR=ON
+START: 2026-12-10T15:54:39+01:00
+Preset CMake variables:
+
+  CMAKE_BUILD_TYPE="Debug"
+  CMAKE_CXX_FLAGS="-fsanitize=thread -fno-omit-frame-pointer"
+  CMAKE_EXE_LINKER_FLAGS="-fsanitize=thread"
+  CMAKE_PREFIX_PATH=""
+  NIMBUS_BUILD_TESTS="ON"
+
+-- Could NOT find XKB (missing: XKB_LIBRARY XKB_INCLUDE_DIR) (Required is at least version "0.5.0")
+-- Nimbus 0.1.0 | Debug | Qt 6.8.2 | tests=ON
+-- Configuring done (0.3s)
+-- Generating done (0.5s)
+-- Build files have been written to: /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/build-final-tsan
+EXIT: 0
+ELAPSED_SECONDS: 1
+END: 2026-12-10T15:54:40+01:00
+
+===== tsan-build =====
+COMMAND: cmake --build build-final-tsan -j2
+START: 2026-12-10T15:54:40+01:00
+[  0%] Built target nimbus-contracts_autogen_timestamp_deps
+[  0%] Built target nimbus-contracts_autogen
+[  3%] Built target nimbus-contracts
+[  3%] Built target test-contracts-ids_autogen_timestamp_deps
+[  3%] Built target test-contracts-clock_autogen_timestamp_deps
+[  3%] Built target test-contracts-result_autogen_timestamp_deps
+[  3%] Built target nimbus-f11_autogen_timestamp_deps
+[  3%] Built target nimbus-f2_autogen_timestamp_deps
+[  3%] Built target nimbus-f3_autogen_timestamp_deps
+[  3%] Built target nimbus-f4_autogen_timestamp_deps
+[  4%] Built target test-contracts-ids_autogen
+[  4%] Built target test-contracts-clock_autogen
+[  4%] Built target test-contracts-result_autogen
+[  4%] Built target nimbus-f11_autogen
+[  4%] Built target nimbus-f2_autogen
+[  5%] Built target nimbus-f3_autogen
+[  5%] Built target nimbus-f4_autogen
+[  6%] Built target test-contracts-ids
+[  7%] Built target test-contracts-clock
+[  9%] Built target nimbus-f11
+[ 10%] Built target test-contracts-result
+[ 13%] Built target nimbus-f2
+[ 16%] Built target nimbus-f3
+[ 17%] Built target test_cidr_autogen_timestamp_deps
+[ 18%] Built target nimbus-f4
+[ 18%] Built target test_pairing_autogen_timestamp_deps
+[ 18%] Built target test_ipam_autogen_timestamp_deps
+[ 18%] Built target test_scheduler_autogen_timestamp_deps
+[ 18%] Built target test_security_group_autogen_timestamp_deps
+[ 18%] Built target test_autoscaler_autogen_timestamp_deps
+[ 18%] Built target test_strategies_autogen_timestamp_deps
+[ 18%] Built target test_reconciler_autogen_timestamp_deps
+[ 18%] Built target test_deployment_autogen_timestamp_deps
+[ 18%] Built target test_chaos_generator_autogen_timestamp_deps
+[ 18%] Built target nimbus-f1_autogen_timestamp_deps
+[ 19%] Built target test_cidr_autogen
+[ 19%] Built target test_ipam_autogen
+[ 19%] Built target test_security_group_autogen
+[ 19%] Built target test_pairing_autogen
+[ 20%] Built target test_scheduler_autogen
+[ 21%] Built target test_strategies_autogen
+[ 21%] Built target test_autoscaler_autogen
+[ 21%] Built target test_deployment_autogen
+[ 22%] Built target test_reconciler_autogen
+[ 22%] Built target test_chaos_generator_autogen
+[ 22%] Built target nimbus-f1_autogen
+[ 23%] Built target test_cidr
+[ 24%] Built target test_ipam
+[ 25%] Built target test_pairing
+[ 26%] Built target test_security_group
+[ 27%] Built target test_scheduler
+[ 28%] Built target test_strategies
+[ 29%] Built target test_autoscaler
+[ 31%] Built target test_deployment
+[ 32%] Built target test_reconciler
+[ 34%] Built target test_chaos_generator
+[ 36%] Built target nimbus-f1
+[ 36%] Built target test_resources_autogen_timestamp_deps
+[ 36%] Built target nimbus-core_autogen_timestamp_deps
+[ 36%] Built target test_store_autogen_timestamp_deps
+[ 36%] Automatic MOC and UIC for target nimbus-core
+[ 36%] Built target test_resources_autogen
+[ 36%] Built target nimbus-core_autogen
+[ 36%] Built target test_store_autogen
+[ 37%] Built target test_resources
+[ 37%] Building CXX object nimbus-core/CMakeFiles/nimbus-core.dir/src/iam/PolicyEngine.cpp.o
+[ 39%] Built target test_store
+[ 40%] Building CXX object nimbus-core/CMakeFiles/nimbus-core.dir/src/iam/IamService.cpp.o
+[ 40%] Building CXX object nimbus-core/CMakeFiles/nimbus-core.dir/src/secretvault/SecretVault.cpp.o
+[ 41%] Building CXX object nimbus-core/CMakeFiles/nimbus-core.dir/src/privileges/PrivilegeAnalyzer.cpp.o
+[ 41%] Building CXX object nimbus-core/CMakeFiles/nimbus-core.dir/src/billing/Metering.cpp.o
+[ 42%] Linking CXX static library libnimbus-core.a
+[ 44%] Built target nimbus-core
+[ 44%] Built target test-core-iam_policy_autogen_timestamp_deps
+[ 44%] Built target test-core_autogen_timestamp_deps
+[ 44%] Built target test-core-iam_sessions_autogen_timestamp_deps
+[ 44%] Built target test-core-iam_persistence_autogen_timestamp_deps
+[ 44%] Built target test-core-audit_autogen_timestamp_deps
+[ 44%] Built target test-core-secrets_autogen_timestamp_deps
+[ 44%] Built target test-core-privileges_autogen_timestamp_deps
+[ 44%] Built target test-core-billing_autogen_timestamp_deps
+[ 44%] Built target nimbus-hotes_autogen_timestamp_deps
+[ 45%] Automatic MOC and UIC for target test-core
+[ 46%] Automatic MOC and UIC for target test-core-iam_policy
+[ 46%] Built target test-core-iam_policy_autogen
+[ 46%] Automatic MOC and UIC for target test-core-iam_persistence
+[ 46%] Built target test-core_autogen
+[ 46%] Automatic MOC and UIC for target test-core-iam_sessions
+[ 46%] Built target test-core-iam_persistence_autogen
+[ 46%] Automatic MOC and UIC for target test-core-audit
+[ 46%] Built target test-core-iam_sessions_autogen
+[ 46%] Automatic MOC and UIC for target test-core-secrets
+[ 46%] Built target test-core-secrets_autogen
+[ 47%] Automatic MOC and UIC for target test-core-privileges
+[ 47%] Built target test-core-audit_autogen
+[ 48%] Automatic MOC and UIC for target test-core-billing
+[ 48%] Built target test-core-privileges_autogen
+[ 48%] Automatic MOC and UIC for target nimbus-hotes
+[ 48%] Built target nimbus-hotes_autogen
+[ 49%] Building CXX object nimbus-core/CMakeFiles/test-core.dir/test-core_autogen/mocs_compilation.cpp.o
+[ 49%] Building CXX object nimbus-core/CMakeFiles/test-core.dir/tests/test_core_smoke.cpp.o
+[ 49%] Built target test-core-billing_autogen
+[ 49%] Building CXX object nimbus-core/CMakeFiles/test-core-iam_policy.dir/test-core-iam_policy_autogen/mocs_compilation.cpp.o
+[ 50%] Building CXX object nimbus-core/CMakeFiles/test-core-iam_policy.dir/tests/test_iam_policy.cpp.o
+[ 50%] Linking CXX executable test-core
+[ 50%] Built target test-core
+[ 50%] Building CXX object nimbus-core/CMakeFiles/test-core-iam_persistence.dir/test-core-iam_persistence_autogen/mocs_compilation.cpp.o
+[ 50%] Building CXX object nimbus-core/CMakeFiles/test-core-iam_persistence.dir/tests/test_iam_persistence.cpp.o
+[ 50%] Linking CXX executable test-core-iam_policy
+[ 50%] Built target test-core-iam_policy
+[ 50%] Building CXX object nimbus-core/CMakeFiles/test-core-iam_sessions.dir/test-core-iam_sessions_autogen/mocs_compilation.cpp.o
+[ 50%] Building CXX object nimbus-core/CMakeFiles/test-core-iam_sessions.dir/tests/test_iam_sessions.cpp.o
+[ 51%] Linking CXX executable test-core-iam_persistence
+[ 51%] Built target test-core-iam_persistence
+[ 52%] Building CXX object nimbus-core/CMakeFiles/test-core-audit.dir/test-core-audit_autogen/mocs_compilation.cpp.o
+[ 52%] Building CXX object nimbus-core/CMakeFiles/test-core-audit.dir/tests/test_audit.cpp.o
+[ 53%] Linking CXX executable test-core-iam_sessions
+[ 53%] Built target test-core-iam_sessions
+[ 53%] Building CXX object nimbus-core/CMakeFiles/test-core-secrets.dir/test-core-secrets_autogen/mocs_compilation.cpp.o
+[ 54%] Building CXX object nimbus-core/CMakeFiles/test-core-secrets.dir/tests/test_secrets.cpp.o
+[ 55%] Linking CXX executable test-core-audit
+[ 55%] Built target test-core-audit
+[ 56%] Building CXX object nimbus-core/CMakeFiles/test-core-privileges.dir/test-core-privileges_autogen/mocs_compilation.cpp.o
+[ 56%] Building CXX object nimbus-core/CMakeFiles/test-core-privileges.dir/tests/test_privileges.cpp.o
+[ 56%] Linking CXX executable test-core-secrets
+[ 56%] Built target test-core-secrets
+[ 56%] Building CXX object nimbus-core/CMakeFiles/test-core-billing.dir/test-core-billing_autogen/mocs_compilation.cpp.o
+[ 57%] Building CXX object nimbus-core/CMakeFiles/test-core-billing.dir/tests/test_billing.cpp.o
+[ 57%] Linking CXX executable test-core-privileges
+[ 57%] Built target test-core-privileges
+[ 57%] Building CXX object hotes/CMakeFiles/nimbus-hotes.dir/nimbus-hotes_autogen/mocs_compilation.cpp.o
+[ 57%] Building CXX object hotes/CMakeFiles/nimbus-hotes.dir/src/Scenes.cpp.o
+[ 57%] Linking CXX executable test-core-billing
+[ 57%] Built target test-core-billing
+[ 58%] Building CXX object hotes/CMakeFiles/nimbus-hotes.dir/src/Simulation.cpp.o
+[ 58%] Linking CXX static library libnimbus-hotes.a
+[ 58%] Built target nimbus-hotes
+[ 58%] Built target test-scenes_autogen_timestamp_deps
+[ 58%] Built target hotes_autogen_timestamp_deps
+[ 59%] Automatic MOC and UIC for target hotes
+[ 59%] Built target nimbus-api_autogen_timestamp_deps
+[ 60%] Automatic MOC and UIC for target test-scenes
+[ 60%] Built target hotes_autogen
+[ 60%] Automatic MOC and UIC for target nimbus-api
+[ 60%] Built target nimbus-api_autogen
+[ 60%] Building CXX object hotes/CMakeFiles/hotes.dir/hotes_autogen/mocs_compilation.cpp.o
+[ 61%] Building CXX object hotes/CMakeFiles/hotes.dir/src/main.cpp.o
+[ 61%] Built target test-scenes_autogen
+[ 61%] Building CXX object nimbus-api/CMakeFiles/nimbus-api.dir/nimbus-api_autogen/mocs_compilation.cpp.o
+[ 61%] Building CXX object nimbus-api/CMakeFiles/nimbus-api.dir/src/api_version.cpp.o
+[ 62%] Building CXX object nimbus-api/CMakeFiles/nimbus-api.dir/src/Protocol.cpp.o
+[ 62%] Linking CXX executable hotes
+[ 62%] Building CXX object nimbus-api/CMakeFiles/nimbus-api.dir/src/Server.cpp.o
+[ 62%] Built target hotes
+[ 63%] Building CXX object hotes/CMakeFiles/test-scenes.dir/test-scenes_autogen/mocs_compilation.cpp.o
+[ 63%] Building CXX object hotes/CMakeFiles/test-scenes.dir/tests/test_scenes.cpp.o
+[ 63%] Linking CXX executable test-scenes
+[ 63%] Built target test-scenes
+[ 64%] Building CXX object nimbus-api/CMakeFiles/nimbus-api.dir/src/RealCloudEngine.cpp.o
+[ 64%] Linking CXX static library libnimbus-api.a
+[ 64%] Built target nimbus-api
+[ 64%] Built target test-api_autogen_timestamp_deps
+[ 64%] Built target nimbus-api-server_autogen_timestamp_deps
+[ 64%] Built target test-api-tcp_autogen_timestamp_deps
+[ 64%] Built target test-api-protocol_autogen_timestamp_deps
+[ 64%] Built target test-api-real_engine_autogen_timestamp_deps
+[ 64%] Built target test-api-real_tcp_autogen_timestamp_deps
+[ 64%] Built target test-api-console_api_autogen_timestamp_deps
+[ 64%] Built target test-api-controller_restart_autogen_timestamp_deps
+[ 64%] Built target nimbus-chacal_autogen_timestamp_deps
+[ 64%] Built target test-api-demo_boundaries_autogen_timestamp_deps
+[ 64%] Built target test-integration_autogen_timestamp_deps
+[ 65%] Automatic MOC and UIC for target nimbus-api-server
+[ 65%] Automatic MOC and UIC for target test-api
+[ 65%] Built target nimbus-api-server_autogen
+[ 66%] Automatic MOC and UIC for target test-api-protocol
+[ 66%] Built target test-api_autogen
+[ 67%] Automatic MOC and UIC for target test-api-tcp
+[ 67%] Built target test-api-protocol_autogen
+[ 67%] Automatic MOC and UIC for target test-api-real_engine
+[ 67%] Built target test-api-real_engine_autogen
+[ 67%] Built target test-api-tcp_autogen
+[ 67%] Automatic MOC and UIC for target test-api-real_tcp
+[ 67%] Automatic MOC and UIC for target test-api-console_api
+[ 67%] Built target test-api-console_api_autogen
+[ 68%] Automatic MOC and UIC for target test-api-controller_restart
+[ 68%] Built target test-api-real_tcp_autogen
+[ 68%] Automatic MOC and UIC for target test-api-demo_boundaries
+[ 68%] Built target test-api-controller_restart_autogen
+[ 68%] Automatic MOC and UIC for target nimbus-chacal
+[ 68%] Built target test-api-demo_boundaries_autogen
+[ 68%] Automatic MOC and UIC for target test-integration
+[ 68%] Built target nimbus-chacal_autogen
+[ 68%] Building CXX object nimbus-api/CMakeFiles/nimbus-api-server.dir/nimbus-api-server_autogen/mocs_compilation.cpp.o
+[ 69%] Building CXX object nimbus-api/CMakeFiles/nimbus-api-server.dir/src/main.cpp.o
+[ 69%] Built target test-integration_autogen
+[ 70%] Building CXX object nimbus-api/CMakeFiles/test-api.dir/test-api_autogen/mocs_compilation.cpp.o
+[ 70%] Building CXX object nimbus-api/CMakeFiles/test-api.dir/tests/test_api_smoke.cpp.o
+[ 71%] Linking CXX executable test-api
+[ 71%] Linking CXX executable nimbus-api-server
+[ 71%] Built target test-api
+[ 72%] Building CXX object nimbus-api/CMakeFiles/test-api-protocol.dir/test-api-protocol_autogen/mocs_compilation.cpp.o
+[ 72%] Building CXX object nimbus-api/CMakeFiles/test-api-protocol.dir/tests/test_protocol.cpp.o
+[ 72%] Built target nimbus-api-server
+[ 72%] Building CXX object nimbus-api/CMakeFiles/test-api-tcp.dir/test-api-tcp_autogen/mocs_compilation.cpp.o
+[ 73%] Building CXX object nimbus-api/CMakeFiles/test-api-tcp.dir/tests/test_tcp.cpp.o
+[ 73%] Linking CXX executable test-api-protocol
+[ 73%] Built target test-api-protocol
+[ 73%] Building CXX object nimbus-api/CMakeFiles/test-api-real_engine.dir/test-api-real_engine_autogen/mocs_compilation.cpp.o
+[ 74%] Building CXX object nimbus-api/CMakeFiles/test-api-real_engine.dir/tests/test_real_engine.cpp.o
+[ 74%] Linking CXX executable test-api-real_engine
+[ 74%] Linking CXX executable test-api-tcp
+[ 74%] Built target test-api-real_engine
+[ 75%] Building CXX object nimbus-api/CMakeFiles/test-api-real_tcp.dir/test-api-real_tcp_autogen/mocs_compilation.cpp.o
+[ 75%] Building CXX object nimbus-api/CMakeFiles/test-api-real_tcp.dir/tests/test_real_tcp.cpp.o
+[ 75%] Built target test-api-tcp
+[ 75%] Building CXX object nimbus-api/CMakeFiles/test-api-console_api.dir/test-api-console_api_autogen/mocs_compilation.cpp.o
+[ 75%] Building CXX object nimbus-api/CMakeFiles/test-api-console_api.dir/tests/test_console_api.cpp.o
+[ 76%] Linking CXX executable test-api-real_tcp
+[ 77%] Linking CXX executable test-api-console_api
+[ 77%] Built target test-api-real_tcp
+[ 78%] Building CXX object nimbus-api/CMakeFiles/test-api-controller_restart.dir/test-api-controller_restart_autogen/mocs_compilation.cpp.o
+[ 78%] Building CXX object nimbus-api/CMakeFiles/test-api-controller_restart.dir/tests/test_controller_restart.cpp.o
+[ 78%] Built target test-api-console_api
+[ 78%] Building CXX object nimbus-api/CMakeFiles/test-api-demo_boundaries.dir/test-api-demo_boundaries_autogen/mocs_compilation.cpp.o
+[ 79%] Building CXX object nimbus-api/CMakeFiles/test-api-demo_boundaries.dir/tests/test_demo_boundaries.cpp.o
+[ 79%] Linking CXX executable test-api-controller_restart
+[ 79%] Built target test-api-controller_restart
+[ 79%] Building CXX object chacal/CMakeFiles/nimbus-chacal.dir/nimbus-chacal_autogen/mocs_compilation.cpp.o
+[ 80%] Building CXX object chacal/CMakeFiles/nimbus-chacal.dir/src/Scenarios.cpp.o
+[ 80%] Linking CXX executable test-api-demo_boundaries
+[ 80%] Built target test-api-demo_boundaries
+[ 80%] Building CXX object tests/CMakeFiles/test-integration.dir/test-integration_autogen/mocs_compilation.cpp.o
+[ 80%] Building CXX object tests/CMakeFiles/test-integration.dir/integration/test_integration_smoke.cpp.o
+[ 80%] Linking CXX static library libnimbus-chacal.a
+[ 80%] Built target nimbus-chacal
+[ 80%] Built target nimbus-demo_autogen_timestamp_deps
+[ 80%] Built target chacal_autogen_timestamp_deps
+[ 80%] Built target test-chacal_autogen_timestamp_deps
+[ 81%] Automatic MOC and UIC for target nimbus-demo
+[ 81%] Built target nimbus-demo_autogen
+[ 81%] Automatic MOC and UIC for target chacal
+[ 81%] Built target chacal_autogen
+[ 81%] Automatic MOC and UIC for target test-chacal
+[ 81%] Built target test-chacal_autogen
+[ 81%] Building CXX object demonstration/CMakeFiles/nimbus-demo.dir/nimbus-demo_autogen/mocs_compilation.cpp.o
+[ 82%] Building CXX object demonstration/CMakeFiles/nimbus-demo.dir/src/Runner.cpp.o
+[ 83%] Linking CXX executable test-integration
+[ 83%] Built target test-integration
+[ 83%] Building CXX object chacal/CMakeFiles/chacal.dir/chacal_autogen/mocs_compilation.cpp.o
+[ 83%] Building CXX object chacal/CMakeFiles/chacal.dir/src/main.cpp.o
+[ 84%] Linking CXX executable chacal
+[ 84%] Built target chacal
+[ 84%] Building CXX object chacal/CMakeFiles/test-chacal.dir/test-chacal_autogen/mocs_compilation.cpp.o
+[ 85%] Building CXX object chacal/CMakeFiles/test-chacal.dir/tests/test_scenarios.cpp.o
+[ 85%] Linking CXX static library libnimbus-demo.a
+[ 85%] Built target nimbus-demo
+[ 85%] Built target nimbus-demonstration_autogen_timestamp_deps
+[ 85%] Built target nimbus-console-ui_autogen_timestamp_deps
+[ 85%] Automatic MOC and UIC for target nimbus-demonstration
+[ 85%] Built target nimbus-demonstration_autogen
+[ 85%] Automatic MOC and UIC for target nimbus-console-ui
+[ 85%] Built target nimbus-console-ui_autogen
+[ 85%] Building CXX object demonstration/CMakeFiles/nimbus-demonstration.dir/nimbus-demonstration_autogen/mocs_compilation.cpp.o
+[ 85%] Building CXX object demonstration/CMakeFiles/nimbus-demonstration.dir/src/main.cpp.o
+[ 85%] Linking CXX executable test-chacal
+[ 85%] Built target test-chacal
+[ 85%] Automatic RCC for resources.qrc
+[ 86%] Linking CXX executable nimbus-demonstration
+[ 86%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/nimbus-console-ui_autogen/mocs_compilation.cpp.o
+[ 86%] Built target nimbus-demonstration
+[ 87%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/src/MainWindow.cpp.o
+[ 87%] Building CXX object nimbus-console/CMakeFiles/nimbus-console-ui.dir/src/ResourceModel.cpp.o

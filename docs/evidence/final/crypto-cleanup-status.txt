@@ -1,0 +1,10 @@
+cleanup-debug-build EXIT=0
+cleanup-debug-tests EXIT=0
+cleanup-asan-build EXIT=0
+cleanup-asan-tests EXIT=0
+cleanup-deep-scene6-1 EXIT=0
+cleanup-deep-scene6-2 EXIT=0
+cleanup-deep-scene6-3 EXIT=0
+cleanup-tsan-build EXIT=0
+cleanup-tsan-test EXIT=8
+cleanup-clean-build EXIT=0

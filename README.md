@@ -2,7 +2,11 @@
 
 Plan de contrôle pédagogique d’Harmattan Cloud : ressources entièrement simulées, exécution locale et démonstration hors ligne. Aucun hyperviseur, conteneur réel ou service tiers n’est appelé.
 
-> **Moteur réel relié à l'API locale, IAM, audit, coffre, analyseur et facturation.** La console existante consomme les snapshots réels par TCP ; aucune finition visuelle F12 dans ce lot. Routes autorisées, données fictives persistantes, preuves et limites : [intégration](docs/INTEGRATION-ENGINE.md) et dernière section de [progression](docs/PROGRESS-NEL.md). La reprise interne des contrôleurs après redémarrage et les sept scènes intégrales ne sont pas déclarées terminées.
+> **Moteur réel relié à l'API locale, IAM, audit, coffre, analyseur et facturation.** Console premium, marque et animations intégralement locales ; échanges via `IApiClient` et TCP signé. La reprise journalisée des contrôleurs est implémentée, sans transaction distribuée ni reprise automatique des effets incertains. État de livraison, preuves et limites : [validation finale](docs/FINAL-VALIDATION.md), [intégration](docs/INTEGRATION-ENGINE.md) et [progression](docs/PROGRESS-NEL.md).
+
+**Release universitaire non certifiée : S10 reste bloquant.** Les parcours
+métier et le build strict ne remplacent pas une validation mémoire/concurrence
+complète ; les diagnostics et résultats négatifs restent publiés dans le rapport.
 
 ## Dépendances
 
@@ -51,9 +55,25 @@ Lancement des composants, depuis la racine :
 ./build-debug/hotes/hotes --scene all --seed 20261209
 ```
 
-`chacal` reste un placeholder dans cette branche. La console
-est un aperçu connecté à l'API, pas encore l'arbre/topologie/éditeur de F12.
-Elle nécessite une session graphique.
+Les sept parcours intégrés, sur serveur TCP et services réels :
+
+```sh
+./build-debug/demonstration/nimbus-demonstration --scene all --seed 20261209
+./build-debug/demonstration/nimbus-demonstration --scene 3 --seed 20261209
+```
+
+Ils sont aussi accessibles dans **Laboratoire → Parcours de soutenance**.
+Chaque lancement utilise une fixture privée temporaire, distincte de la session
+active ; la chaîne complète conserve une même région. Un nouveau lancement
+réinitialise uniquement cette fixture, jamais le profil persistant.
+Portée exacte, interventions du jury non encore paramétrables et autres
+limites : [démonstration](docs/DEMONSTRATION.md).
+
+`chacal` est un outil de scénarios autorisés exclusivement locaux
+([guide](docs/CHACAL.md)). La console premium propose ressources, topologie,
+identités/politiques, audit, secrets, facturation et Laboratoire ; elle nécessite
+une session graphique. Les limites de conformité ne sont pas masquées par
+la présentation visuelle.
 
 ### Voir l'avancement dans la console
 
@@ -65,9 +85,9 @@ python3 scripts/run-preview.py
 
 Le lanceur compile les deux exécutables, génère une fois des clés CSPRNG dans
 un profil privé hors dépôt (`~/.local/state/nimbus-preview` ou
-`$XDG_STATE_HOME/nimbus-preview`), provisionne un compte limité à la lecture de
-son audit, démarre l'API réelle puis ouvre la console. Cliquer **Se connecter** :
-le journal est chargé par TCP signé, sans accès direct à SQLite. Fermer la
+`$XDG_STATE_HOME/nimbus-preview`), provisionne explicitement un compte de
+démonstration et démarre l'API réelle puis la console. Cliquer **Se connecter** :
+les données sont chargées par TCP signé, sans accès direct à SQLite. Fermer la
 console arrête le serveur lancé par ce script. Les données restent dans le
 profil ; aucune clé existante n'est régénérée silencieusement.
 
@@ -114,11 +134,19 @@ cmake --build --preset tsan
 ctest --preset tsan
 ```
 
-Résultats réellement obtenus sur le socle : `cmake --preset asan` + build + `ctest --preset asan` → **6/6 tests réussis** avec `ASAN_OPTIONS=detect_leaks=1`. `cmake --preset tsan` a été configuré avec succès mais **non compilé ni exécuté** ; sa configuration ne constitue pas une preuve S10. Relancer ces commandes après chaque lot de code métier.
+### Historique de validation
+
+Ces résultats concernent les lots anciens, pas la livraison courante.
+Les commandes et résultats finaux font autorité dans
+[FINAL-VALIDATION.md](docs/FINAL-VALIDATION.md).
+
+Sur le socle : `cmake --preset asan` + build + `ctest --preset asan` →
+**6/6 tests réussis** avec `ASAN_OPTIONS=detect_leaks=1`. À cette étape,
+TSan avait seulement été configuré, pas exécuté.
 
 Après F7 : **11/11 Debug** depuis un dossier vierge avec `NIMBUS_WERROR=ON`,
 et **11/11 ASan** avec détection des fuites ; sorties 0. Logs et limites dans
-`docs/PROGRESS-NEL.md`. TSan n'a toujours pas été exécuté.
+`docs/PROGRESS-NEL.md`. TSan n'avait pas encore été exécuté pour ce lot.
 
 Après F9 et l'aperçu console : **13/13 Debug** en `-Werror` et **13/13 ASan**
 avec détection des fuites, sorties 0. Le test de console est exécuté hors écran ;
@@ -133,8 +161,8 @@ Le socle historique est `1ba85bd5fcbe07d498904d215e57f595ca220b38`.
 Lors de la dernière vérification, `main` distant avait avancé à `1e555e9`
 (fusion de la PR moteur de Steve). Cette évolution est maintenant fusionnée
 dans `feat/security-console` et validée sous Linux, sans supprimer les modules
-sécurité ni ceux de Steve. Le raccordement métier à `ICloudEngine` reste
-distinct de cette fusion de sources ; les contrats n'ont pas changé.
+sécurité ni ceux de Steve. Le raccordement métier à `ICloudEngine` est également
+implémenté ; les contrats partagés n'ont pas changé.
 `feat/cloud-engine` reste réservée à Steve. Pas de force-push ni de `reset --hard`.
 
 Lire [AGENTS.md](AGENTS.md), puis [exigences](docs/REQUIREMENTS.md), [architecture](docs/ARCHITECTURE.md), [contrats](docs/CONTRACTS.md), [bases](docs/DATABASE.md), [protocole](docs/PROTOCOL.md), [feuille de route](docs/ROADMAP.md), [contributions](docs/CONTRIBUTIONS.md) et [démonstration](docs/DEMONSTRATION.md). La source pédagogique et sa restriction de redistribution sont décrites dans [docs/SOURCE](docs/SOURCE/README.md).

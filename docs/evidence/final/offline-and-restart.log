@@ -1,0 +1,13 @@
+NETWORK_INTERFACES
+lo               UNKNOWN        127.0.0.1/8 ::1/128 
+ROUTES
+scene=1 seed=20261209 passed=1 checks=54 limitations=0
+scene=2 seed=20261209 passed=1 checks=24 limitations=0
+scene=3 seed=20261209 passed=1 checks=24 limitations=0
+scene=4 seed=20261209 passed=1 checks=47 limitations=0
+scene=5 seed=20261209 passed=1 checks=33 limitations=0
+scene=6 seed=20261209 passed=1 checks=16 limitations=0
+scene=7 seed=20261209 passed=1 checks=71 limitations=0
+PASS: SIGKILL after acknowledged mutation and nonzero invoice
+PASS: real host restart, resource IDs, tick, billing and retry without duplicate effect
+PASS: disposable profile removed; no credentials logged
