@@ -4,8 +4,9 @@ Plan de contrôle pédagogique d’Harmattan Cloud : ressources entièrement sim
 
 > **Moteur réel relié à l'API locale, IAM, audit, coffre, analyseur et facturation.** Console premium, marque et animations intégralement locales ; échanges via `IApiClient` et TCP signé. La reprise journalisée des contrôleurs est implémentée, sans transaction distribuée ni reprise automatique des effets incertains. État de livraison, preuves et limites : [validation finale](docs/FINAL-VALIDATION.md), [intégration](docs/INTEGRATION-ENGINE.md) et [progression](docs/PROGRESS-NEL.md).
 
-**Release universitaire non certifiée : S10 reste bloquant.** Au freeze
-(`b8a3a04`, sur le merge de la PR #2 `46247b0` dans `feat/security-console`) :
+**Release universitaire non certifiée : S10 reste bloquant.** Le freeze
+(`b8a3a04`, sur le merge de la PR #2 `46247b0`) a été fusionné dans `main`
+par la PR #3 (merge `62b091c`). Au freeze :
 Debug 44/44 et ASan 44/44 depuis des dossiers vierges, TSan 38/44 (6 échecs
 conservés, ni courses projet ni faux positifs démontrés). Les parcours métier
 et le build strict ne remplacent pas une validation mémoire/concurrence
@@ -35,7 +36,7 @@ Le lanceur démarre le serveur local et la console avec un profil privé de dém
 - [Rapport technique](docs/RAPPORT-PROJET.md)
 - [Procédure de soutenance](docs/SOUTENANCE.md)
 
-Le code fonctionnel validé est `b8a3a04` ; les commits de documentation ultérieurs ne sont pas de nouveaux résultats de tests. La conformité intégrale n'est pas revendiquée (S10 non validé).
+Le code fonctionnel validé au freeze est `b8a3a04`, fusionné dans `main` par la PR #3 (`62b091c`) ; les commits de documentation ultérieurs ne sont pas de nouveaux résultats de tests. La conformité intégrale n'est pas revendiquée (S10 non validé).
 
 ## Dépendances
 
@@ -186,11 +187,11 @@ scènes `hotes` (98 contrôles) en Debug et ASan ; sorties 0, zéro avertissemen
 ## Collaboration et documentation
 
 Le socle historique est `1ba85bd5fcbe07d498904d215e57f595ca220b38`.
-Lors de la dernière vérification, `main` historique avait avancé à `1e555e9`
-(fusion de la PR moteur de Steve). Cette évolution a été fusionnée
-dans `feat/security-console` et validée sous Linux, sans supprimer les modules
-sécurité ni ceux de Steve. Le raccordement métier à `ICloudEngine` est également
-implémenté ; les contrats partagés n'ont pas changé.
-`feat/cloud-engine` reste réservée à Steve. Pas de force-push ni de `reset --hard`.
+`main` a ensuite avancé à `1e555e9` (fusion de la PR moteur de Steve), puis la
+branche sécurité et le moteur ont été intégrés et fusionnés dans `main` par la
+PR #3 (merge `62b091c`), sans supprimer les modules sécurité ni ceux de Steve.
+Le raccordement métier à `ICloudEngine` est implémenté ; les contrats partagés
+n'ont pas changé. `feat/cloud-engine` reste réservée à Steve. Pas de
+force-push ni de `reset --hard`.
 
 Lire [AGENTS.md](AGENTS.md), puis [exigences](docs/REQUIREMENTS.md), [architecture](docs/ARCHITECTURE.md), [contrats](docs/CONTRACTS.md), [bases](docs/DATABASE.md), [protocole](docs/PROTOCOL.md), [feuille de route](docs/ROADMAP.md), [contributions](docs/CONTRIBUTIONS.md) et [démonstration](docs/DEMONSTRATION.md). La source pédagogique et sa restriction de redistribution sont décrites dans [docs/SOURCE](docs/SOURCE/README.md).

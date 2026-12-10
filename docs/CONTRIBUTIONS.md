@@ -5,7 +5,7 @@
 | Responsable | Mission et fichiers/périmètres |
 |---|---|
 | TOLOFON Nelkaël (Nel) | Architecture, contrats coordonnés ; F5 IAM, F6 analyseur, F7 API, F8 secrets, F9 audit, F10 facturation, F12 console ; Chacal ; intégration sécurité et documentation |
-| EDJROSSE Steve | F1 modèle, F2 réseaux, F3 ordonnanceur, F4 contrôleurs, F11 chaos ; moteur réel et `hotes` ; tests moteur |
+| EDRJOSSE Steve | F1 modèle, F2 réseaux, F3 ordonnanceur, F4 contrôleurs, F11 chaos ; moteur réel et `hotes` ; tests moteur |
 
 `nimbus-core` est une bibliothèque partagée par domaines, pas une autorisation de modifier les fichiers métier de l’autre. Steve ajoute ses sources moteur au CMake en coordination avec Nel. Tout changement de contrat nécessite accord des deux, tests et adaptation des consommateurs.
 
@@ -13,8 +13,9 @@ Le groupe comprend EDRJOSSE Steve, DOVENON Jerry et TOLOFON Nelkaël (liste four
 
 ## Branches et intégration
 
-- `main` : socle commun stable, **publié et vérifié** (`1ba85bd5fcbe07d498904d215e57f595ca220b38`).
-- `feat/security-console` : sera créée depuis le socle pour Nel.
+- `main` : socle commun (`1ba85bd5fcbe07d498904d215e57f595ca220b38`), puis
+  intégration finale par la PR #3 (merge `62b091c`).
+- `feat/security-console` : branche de Nel, fusionnée dans `main` via la PR #3.
 - `feat/cloud-engine` : branche de Steve pour moteur et hôtes.
 
 Après disponibilité du dépôt distant et vérification de l’état local : récupérer les nouveautés, créer sa branche depuis le socle validé, travailler par petits commits ciblés. Faire relire les frontières communes avant intégration dans `main`. Ne jamais copier le token dans code, URL versionnée, documentation ou journaux.
