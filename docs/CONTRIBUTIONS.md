@@ -9,7 +9,7 @@
 
 `nimbus-core` est une bibliothèque partagée par domaines, pas une autorisation de modifier les fichiers métier de l’autre. Steve ajoute ses sources moteur au CMake en coordination avec Nel. Tout changement de contrat nécessite accord des deux, tests et adaptation des consommateurs.
 
-Le cahier des charges prévoit trois étudiants ; seuls ces deux responsables sont identifiés dans la mission locale. Le rapport final doit préciser le troisième membre et sa contribution réelle, sans attribution fictive.
+Le groupe comprend EDRJOSSE Steve, DOVENON Jerry et TOLOFON Nelkaël (liste fournie par le groupe). Les deux périmètres techniques ci-dessus sont documentés ; celui de Jerry reste à confirmer avec lui. Aucun travail technique non attesté ne lui est attribué.
 
 ## Branches et intégration
 
