@@ -620,8 +620,9 @@ Aucune fusion vers `main`. Publication : voir `git log -1`.
 
 Reprise de la direction « clarté professionnelle » pour livrer la refonte
 complète demandée, sans modifier les contrats, `nimbus-api`, `nimbus-core` ni
-les travaux de Steve. Base : `67c7675`. Commit de code :
-`d6870ee63ecfeca08554a0e91c366f1521b3f0bf` (à publier avec cette note).
+les travaux de Steve. Base : `67c7675`. Commit de code publié :
+`d6870ee63ecfeca08554a0e91c366f1521b3f0bf` ; la présente note est publiée
+par le commit de documentation suivant.
 
 ### Livré
 
@@ -686,7 +687,7 @@ ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 QT_QPA_PLATFORM=offscreen \
 - Compilations Debug et ASan : sorties 0, aucun `warning:`/`error:`.
 - **Debug : 35/35** (59,76 s), **ASan : 35/35** (101,79 s), sorties 0.
 - Console seule : `test-console` 6/6 ; `test-console-workflows` 6/6
-  (4 parcours + init/cleanup, 18,1 s).
+  (4 parcours + init/cleanup, 18,32 s).
 - Deux parcours ciblés ont été exécutés avant la suite complète ;
   logs : `/tmp/opencode/premium-asan-{configure,build,ctest}.log`,
   `/tmp/opencode/premium-debug-ctest.log`.
