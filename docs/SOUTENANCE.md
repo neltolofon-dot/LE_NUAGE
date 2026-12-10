@@ -87,8 +87,8 @@ Conservées dans `docs/evidence/final/` :
 
 ## Remerciements
 
-Remerciements à l'enseignant ADEBIYI Charbel G. Styv pour le cadrage du projet, et à TOLOFON Nelkaël et EDJROSSE Steve pour leur coordination technique.
+Remerciements à l'enseignant ADEBIYI Charbel G. Styv pour le cadrage du projet, et à TOLOFON Nelkaël et EDRJOSSE Steve pour leur coordination technique.
 
 ## Clôture
 
-Nimbus démontre qu'un contrôle pédagogique d'Harmattan Cloud peut être implémenté entièrement en local, sans service tiers, avec des ressources simulées, une exécution locale et une démonstration hors ligne. Le code `b8a3a04` sur `feat/security-console` en est l'état audité à date. Les réserves restantes (S10, F12) sont assumées et annoncées, sans les masquer ni les considérer comme résolues.
+Nimbus démontre qu'un contrôle pédagogique d'Harmattan Cloud peut être implémenté entièrement en local, sans service tiers, avec des ressources simulées, une exécution locale et une démonstration hors ligne. Le code `b8a3a04` (branche `feat/security-console`, fusionné dans `main` par la PR #3, merge `62b091c`) en est l'état audité. Les réserves restantes (S10, F12) sont assumées et annoncées, sans les masquer ni les considérer comme résolues.

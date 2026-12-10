@@ -1,5 +1,10 @@
 # Document de Conformité Finale — Nimbus
 
+> **Livraison finale (PR #3)** : le freeze ci-dessous (`b8a3a04`) a été
+> fusionné dans `main` par la PR #3 (merge `62b091c`). Les mentions
+> « aucune fusion vers `main` » ci-dessous datent du freeze et sont
+> conservées comme historique; S10 reste non validé.
+
 **Reprise du 10 décembre 2026 depuis `9404389`**, sur `feat/security-console`.
 La PR #2 de Steve est fusionnée dans `feat/security-console` (`46247b0`) ; aucune fusion vers `main` (`1e555e9` distant) dans ce lot. Le cahier source a été relu intégralement :
 extraction fraîche du PDF comparée au texte local par `cmp` (sortie 0). Le PDF n'est pas

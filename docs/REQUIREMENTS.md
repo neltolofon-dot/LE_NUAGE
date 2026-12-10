@@ -192,9 +192,10 @@ le gabarit, mais les lignes de facture regroupent les quantités par métrique.
 Ne pas déclarer une conformité universitaire intégrale sur la seule base des
 tests verts. Aucun rollback global ni atomicité distribuée n'est revendiqué.
 
-**S10 bloquant au terme du lot** : dernière suite complète Debug 44/44,
-ASan 40/44 et TSan 31/44. Le nettoyage OpenSSL identifié a ensuite passé les
-10 tests concernés en Debug et ASan/fuites et trois répétitions du cas de
-fuite ; le contrôle TSan ciblé échoue toujours. Les trois suites complètes
-n'ont pas été rejouées après ce dernier correctif. Détails et échecs conservés
-dans `FINAL-VALIDATION.md` et `docs/evidence/final/`.
+**S10 bloquant au terme du lot (historique, dépassé au freeze)** : suite
+complète alors Debug 44/44, ASan 40/44 et TSan 31/44. Le nettoyage OpenSSL
+identifié a ensuite passé les 10 tests concernés en Debug et ASan/fuites et
+trois répétitions du cas de fuite ; le contrôle TSan ciblé échouait toujours.
+Ces chiffres sont remplacés par le résultat du freeze — Debug 44/44,
+ASan 44/44, TSan 38/44 (6 échecs conservés) — publié dans
+`FINAL-VALIDATION.md` et `docs/evidence/final/`. S10 reste non validé.

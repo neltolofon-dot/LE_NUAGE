@@ -1,5 +1,12 @@
 # Validation finale — Nimbus
 
+> **Livraison finale (PR #3)** : le freeze ci-dessous (`b8a3a04`, sur
+> `feat/security-console`) a été fusionné dans `main` par la PR #3
+> (merge `62b091c`, 43 commits, aucun conflit). Le code audité reste
+> `b8a3a04`; la tête `62b091c` ajoute six commits documentaires de
+> correction. Les mentions « `main` distant reste à `1e555e9` » ci-dessous
+> datent du freeze et sont conservées comme historique.
+
 **Release freeze du 10 décembre 2026**, sur `feat/security-console`.
 La PR #2 de Steve (support Windows/MinGW + dossier de défense
 `docs/soutenance/`) est **fusionnée** dans cette branche au commit de merge

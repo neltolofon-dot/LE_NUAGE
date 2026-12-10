@@ -861,5 +861,5 @@ Validations du freeze, dossiers vierges (`build-freeze-debug|asan|tsan`),
 Documents réconciliés avec ces journaux : `FINAL-VALIDATION.md`, `README.md`,
 `DEMO-JURY.md`, `INSTALLATION-JURY.md`, `CONFORMITE-FINALE.md`,
 `RAPPORT-PROJET.md`, `SOUTENANCE.md` (SHA, PR #2 fusionnée, TSan 6 échecs,
-F10 par gabarit, F12 arbre/flux, contributions TOLOFON Nelkaël / EDJROSSE
+F10 par gabarit, F12 arbre/flux, contributions TOLOFON Nelkaël / EDRJOSSE
 Steve, troisième membre non nommé localement). Aucune fusion vers `main`.
