@@ -127,6 +127,32 @@ private slots:
         }
     }
 
+    void largeIntegersRoundTripExactly() {
+        // Odd integers above 2^53 cannot round-trip through a double.
+        constexpr std::int64_t large = 9007199254740993LL;
+        clock_->set(large);
+        ResourceSpec spec = specOf(ResourceKind::Volume, "large-disk");
+        spec.requested = Capacity{large, large + 2, large + 4};
+        const auto created = store_->create(alpha_, spec, "large-integers");
+        QVERIFY2(created.isOk(), failure(created).c_str());
+        auto loaded = store_->get(alpha_, created.value());
+        QVERIFY2(loaded.isOk(), failure(loaded).c_str());
+        QCOMPARE(loaded.value()->spec().requested.cpuMilli, large);
+        QCOMPARE(loaded.value()->spec().requested.ramMiB, large + 2);
+        QCOMPARE(loaded.value()->spec().requested.storageMiB, large + 4);
+        QCOMPARE(loaded.value()->status().since, large);
+
+        const Tick later = large + 6;
+        const auto updated = store_->updateStatus(
+            alpha_, created.value(), observed(ObservedState::Running, "large-time", later));
+        QVERIFY2(updated.isOk(), failure(updated).c_str());
+        loaded = store_->get(alpha_, created.value());
+        QVERIFY2(loaded.isOk(), failure(loaded).c_str());
+        QCOMPARE(loaded.value()->status().since, later);
+        QCOMPARE(loaded.value()->status().history.size(), std::size_t{1});
+        QCOMPARE(loaded.value()->status().history.front().at, later);
+    }
+
     void tagsProjectAndHistoryPersist() {
         ResourceSpec spec = specOf(ResourceKind::VirtualMachine, "web-1");
         spec.tags["env"] = "dev";

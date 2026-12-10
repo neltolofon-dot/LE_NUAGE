@@ -2,7 +2,7 @@
 
 ## Vérité et reprise
 
-Le cahier des charges prime : voir `docs/SOURCE/README.md`. Lire les contrats avant toute intégration. Le dépôt contient un socle, pas les fonctionnalités F1–F12. **Interdiction de publier une fonctionnalité non implémentée comme terminée**, ou de présenter un test double comme preuve du moteur réel.
+Le cahier des charges prime : voir `docs/SOURCE/README.md`. Lire les contrats avant toute intégration. La branche sécurité contient le socle, F5/F7/F9 et un aperçu graphique connecté ; leur état précis et leurs limites figurent dans `docs/PROGRESS-NEL.md`. F12 complet et les autres fonctionnalités ne doivent pas être présumés livrés. **Interdiction de publier une fonctionnalité non implémentée comme terminée**, ou de présenter un test double comme preuve du moteur réel.
 
 À chaque reprise : lire ce fichier, `docs/ROADMAP.md`, les éventuels `docs/PROGRESS-*.md`, puis examiner la branche et les changements locaux. Si les notes de progression manquent, partir des sources et des résultats effectivement disponibles, sans inventer d’avancement. Consigner ensuite tâches, fichiers, commandes, résultats, limites et prochaine étape dans la note de progression du responsable. Ne jamais effacer le travail d’autrui.
 
@@ -30,6 +30,18 @@ Le cahier des charges prime : voir `docs/SOURCE/README.md`. Lire les contrats av
 
 ## Git et preuves
 
-`main` : socle commun, push en attente d’un token GitHub. Créer `feat/security-console` depuis le socle ; Steve travaille sur `feat/cloud-engine`. Commits ciblés, revue et intégration explicites ; aucun force-push ou `reset --hard`. Ne jamais versionner secrets, token GitHub, bases personnelles ou PDF sans autorisation.
+À chaque modification livrée : vérifier les changements (compiler/tester si le
+code est concerné), effectuer un commit ciblé puis pousser sur
+`feat/security-console`. Ne pas laisser une modification terminée uniquement en
+local. En cas d'échec de validation ou de push, signaler le blocage sans prétendre
+à une publication réussie.
+
+`main` : socle commun publié et vérifié (`1ba85bd5fcbe07d498904d215e57f595ca220b38`). `feat/security-console` en est issue et est publiée ; Steve travaille sur `feat/cloud-engine`. Commits ciblés, revue et intégration explicites ; aucun force-push ou `reset --hard`. Ne jamais versionner secrets, token GitHub, bases personnelles ou PDF sans autorisation.
+
+Le SHA ci-dessus est celui du socle historique, pas une affirmation sur la tête
+actuelle de `main`. Fin F9 : `origin/main` est à `1e555e9` (PR moteur de Steve),
+récupéré puis fusionné dans la branche sécurité avec validation Linux Debug/ASan
+26/26. Les quatre scènes moteur passent, mais leur raccordement à l'API/console
+reste distinct ; ne pas le présumer réalisé.
 
 Rapporter exactement les commandes de validation, résultats et contrôles non exécutés. Les six tests du socle ne valident ni F1–F12 ni S1–S10. La validation finale de cette documentation appartient à l’orchestrateur.

@@ -1,8 +1,78 @@
 # Progression — EDJROSSE Steve
 
+> Journal historique de la contribution Steve ; les limites d'intégration décrites ci-dessous ne représentent pas nécessairement la branche actuelle. Voir [FINAL-VALIDATION.md](FINAL-VALIDATION.md). Les tests Windows restent à rejouer après fusion.
+
+## Vérification QA Windows — branche `feat/quality-assurance`
+
+Branche créée depuis `8d670be6e129fa401748e1cf2cfb093da38b66a4`
+(`feat/security-console`). Mission : portabilité Windows du projet complet,
+sans modifier la sécurité, l'API ni l'interface graphique de Nel (seuls des
+gardes de compilation/portabilité ont été ajoutés, à relire par Nel).
+
+- **Environnement** : Windows 11, Qt 6.12.1 MinGW 64 bits, GCC 15.1.0, CMake
+  3.30.5, Ninja 1.12.1, OpenSSL 3.4.1 fourni par Qt.
+- **Compilation** : deux dossiers vierges indépendants (Ninja manuel et preset
+  `windows-debug`) ; 209 cibles, **zéro avertissement** avec `NIMBUS_WERROR=ON`.
+- **Tests** : `ctest` → **30/30** dans les deux dossiers (≈ 66 s), y compris
+  `core.iam_persistence`, `core.audit`, `f1.store`, `api.tcp`,
+  `console.preview`, `hotes.scenes`, `chacal.scenarios`, `integration.smoke`.
+- **Scènes `hotes`** : `--scene all --seed 20261209` → 4 scènes, 0 échec
+  (34/27/23/14 contrôles). Deux exécutions même graine : sorties identiques ;
+  graine 7 : sortie différente. Entrées invalides (`--scene 99`, `--seed abc`,
+  `--wat`) : code 2 et message explicite.
+- **Persistance** : vrai serveur API sur SQLite réel ; bootstrap, puis deux
+  redémarrages dans de nouveaux processus retrouvent le compte IAM, vérifient
+  la chaîne d'audit et recréent `api.sqlite`. Acteur inconnu, clé d'audit
+  réutilisée et variables absentes refusés (code 2).
+- **Correctifs de portabilité** :
+  - `nimbus-api/src/main.cpp` : contrôles de propriété/mode POSIX isolés dans
+    une branche `Q_OS_WIN` (fichier régulier, non lien, taille bornée), chemin
+    Linux inchangé ; `getuid` n'existe pas sous MinGW.
+  - `nimbus-console/src/main.cpp` : lecture des identifiants via `QFile` sous
+    Windows (`open`/`O_CLOEXEC`/`geteuid` absents), validation JSON inchangée.
+  - `nimbus-console/src/ResourceModel.cpp` : `invalidateFilter()` déprécié par
+    Qt 6.12 et bloquant en `-Werror` ; bascule conditionnelle vers
+    `beginFilterChange`/`endFilterChange` (Qt ≥ 6.9).
+  - `CMakePresets.json` : ajout du preset `windows-debug` (Ninja, `g++`), car
+    `Unix Makefiles` ne trouve pas `CMAKE_MAKE_PROGRAM` sous Windows.
+  - `scripts/run-preview.py` : profil `%LOCALAPPDATA%`, chemins `.exe` à la
+    racine du build, vérification de profil sans `uid`/mode POSIX, configuration
+    Ninja/MinGW sur un dossier neuf.
+  - `scripts/build-windows.ps1` : build/test/scènes en une commande.
+  - `docs/INSTALL-WINDOWS.md` : guide reproductible et matrice des différences.
+- **Limites** : la console interactive (clics, rendu) n'a pas été validée
+  visuellement ; ASan/UBSan/TSan restent indisponibles sous MinGW et ne sont
+  donc pas revendiqués ; sous Windows, l'ACL NTFS n'est pas vérifiée par Qt
+  (le dossier d'état privé reste la frontière de confiance, voir le guide).
+- **Prochaine action** : revue par Nel des gardes de portabilité dans ses
+  fichiers, puis validation visuelle de l'aperçu console dans une session
+  graphique.
+
+## Documentation de soutenance — `docs/soutenance/`
+
+Dossier technique préparé sur `feat/quality-assurance`, à partir du code
+réellement présent (aucune scène 5–10, aucun raccordement `ICloudEngine`).
+
+- **Fichiers** : `README.md`, `01-classes-moteur.md`, `02-sequences.md`,
+  `03-schema-sqlite.md`, `04-algorithmes.md`, `05-demo-scenes.md`,
+  `06-questions-jury.md`, `07-tests-limitations.md`, `08-contribution.md`.
+- **Contenu** : diagrammes de classes et de séquence (Mermaid), schéma SQLite
+  avec dictionnaire, explication F1/F2/F3/F4/F11, guide des scènes 1–4,
+  questions/réponses jury, rapport de tests et limites, contribution détaillée.
+- **Preuves rejouées** : `ctest --test-dir build-windows-debug` → 30/30
+  (48,09 s) ; `hotes --scene all --seed 20261209` → 34/27/23/14 = 98 contrôles,
+  0 échec, code 0 ; `--scene 5` et `--seed abc` → code 2.
+- **Limites rappelées dans le dossier** : scènes 5–10 absentes, moteur non
+  raccordé à l'API/console, F4/F11 non persistés par les scènes, sanitizers
+  indisponibles sous MinGW, ACL NTFS non vérifiable, console non validée
+  visuellement.
+- **Prochaine action** : relecture Nel des gardes de portabilité, puis
+  raccordement du moteur à `ICloudEngine` et validation des scènes restantes.
+
 ## État courant
 
-- **Branche** : `feat/cloud-engine`, créée depuis le socle (`main`).
+- **Branche** : `feat/quality-assurance` (issue de `feat/security-console`) ;
+  `feat/cloud-engine` reste la branche de développement du moteur.
 - **Responsabilités** : F1, F2, F3, F4, F11 et simulateur `hotes`.
 - **Dernière validation** : build Ninja Debug avec `NIMBUS_WERROR=ON` + `ctest`
   → **19/19 tests passent**, dont `hotes.scenes` (9) et

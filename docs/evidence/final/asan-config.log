@@ -1,0 +1,13 @@
+Preset CMake variables:
+
+  CMAKE_BUILD_TYPE="Debug"
+  CMAKE_CXX_FLAGS="-fsanitize=address -fno-omit-frame-pointer -fno-sanitize-recover=all"
+  CMAKE_EXE_LINKER_FLAGS="-fsanitize=address"
+  CMAKE_PREFIX_PATH=""
+  NIMBUS_BUILD_TESTS="ON"
+
+-- Could NOT find XKB (missing: XKB_LIBRARY XKB_INCLUDE_DIR) (Required is at least version "0.5.0")
+-- Nimbus 0.1.0 | Debug | Qt 6.8.2 | tests=ON
+-- Configuring done (0.3s)
+-- Generating done (0.5s)
+-- Build files have been written to: /home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE/build-final-asan

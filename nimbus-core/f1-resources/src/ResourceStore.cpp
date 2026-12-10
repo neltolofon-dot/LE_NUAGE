@@ -84,7 +84,7 @@ contracts::Result<void> ResourceStore::upsertTenant(const TenantId& tenant,
     if (!prepared) return prepared.error();
     query.addBindValue(idVariant(tenant));
     query.addBindValue(QString::fromStdString(label));
-    query.addBindValue(toI64(QVariant::fromValue(clock_.now())));
+    query.addBindValue(static_cast<qlonglong>(clock_.now()));
     if (!query.exec()) return storage("upsert tenant reference", query.lastError());
     return {};
 }
@@ -104,7 +104,7 @@ contracts::Result<void> ResourceStore::upsertProject(const ProjectId& project,
     query.addBindValue(idVariant(project));
     query.addBindValue(idVariant(tenant));
     query.addBindValue(QString::fromStdString(name));
-    query.addBindValue(toI64(QVariant::fromValue(clock_.now())));
+    query.addBindValue(static_cast<qlonglong>(clock_.now()));
     if (!query.exec()) return storage("upsert project reference", query.lastError());
     return {};
 }
@@ -128,11 +128,11 @@ contracts::Result<HostId> ResourceStore::createHost(const HostDefinition& host) 
     query.addBindValue(idVariant(id));
     query.addBindValue(QString::fromStdString(host.zone));
     query.addBindValue(QString::fromStdString(host.name));
-    query.addBindValue(host.total.cpuMilli);
-    query.addBindValue(host.total.ramMiB);
-    query.addBindValue(host.total.storageMiB);
+    query.addBindValue(static_cast<qlonglong>(host.total.cpuMilli));
+    query.addBindValue(static_cast<qlonglong>(host.total.ramMiB));
+    query.addBindValue(static_cast<qlonglong>(host.total.storageMiB));
     query.addBindValue(static_cast<int>(ObservedState::Running));
-    query.addBindValue(toI64(QVariant::fromValue(clock_.now())));
+    query.addBindValue(static_cast<qlonglong>(clock_.now()));
     if (!query.exec()) return storage("create host", query.lastError());
     return id;
 }
@@ -295,7 +295,7 @@ contracts::Result<void> ResourceStore::insertFamilyRow(const ResourceId& id,
             if (!prepared) return prepared.error();
             query.addBindValue(idVariant(id));
             query.addBindValue(idVariant(tenant));
-            query.addBindValue(spec.requested.storageMiB);
+            query.addBindValue(static_cast<qlonglong>(spec.requested.storageMiB));
             if (!query.exec()) return storage("insert volume", query.lastError());
             return {};
         }
@@ -403,8 +403,8 @@ contracts::Result<ResourceId> ResourceStore::create(const TenantId& tenant,
         query.addBindValue(optionalIdVariant(deployment));
         query.addBindValue(static_cast<int>(spec.kind));
         query.addBindValue(QString::fromStdString(spec.name));
-        query.addBindValue(now);
-        query.addBindValue(now);
+        query.addBindValue(static_cast<qlonglong>(now));
+        query.addBindValue(static_cast<qlonglong>(now));
         if (!query.exec()) return storage("insert resource", query.lastError());
     }
     {
@@ -421,9 +421,9 @@ contracts::Result<ResourceId> ResourceStore::create(const TenantId& tenant,
         query.addBindValue(QString::fromStdString(spec.image));
         query.addBindValue(QString::fromStdString(spec.templateName));
         query.addBindValue(QString::fromStdString(spec.availabilityZone));
-        query.addBindValue(spec.requested.cpuMilli);
-        query.addBindValue(spec.requested.ramMiB);
-        query.addBindValue(spec.requested.storageMiB);
+        query.addBindValue(static_cast<qlonglong>(spec.requested.cpuMilli));
+        query.addBindValue(static_cast<qlonglong>(spec.requested.ramMiB));
+        query.addBindValue(static_cast<qlonglong>(spec.requested.storageMiB));
         query.addBindValue(optionalIdVariant(spec.pinnedHost));
         query.addBindValue(static_cast<int>(spec.priority));
         query.addBindValue(QString::fromStdString(encodeIds(spec.affinity)));
@@ -439,7 +439,7 @@ contracts::Result<ResourceId> ResourceStore::create(const TenantId& tenant,
         if (!prepared) return prepared.error();
         query.addBindValue(idVariant(id));
         query.addBindValue(static_cast<int>(ObservedState::Pending));
-        query.addBindValue(now);
+        query.addBindValue(static_cast<qlonglong>(now));
         query.addBindValue(QStringLiteral("en attente de placement"));
         if (!query.exec()) return storage("insert resource status", query.lastError());
     }
@@ -467,7 +467,7 @@ contracts::Result<ResourceId> ResourceStore::create(const TenantId& tenant,
         query.addBindValue(QString::fromStdString(idempotencyKey));
         query.addBindValue(QString::fromStdString(print));
         query.addBindValue(idVariant(id));
-        query.addBindValue(now);
+        query.addBindValue(static_cast<qlonglong>(now));
         if (!query.exec()) return storage("insert idempotency key", query.lastError());
     }
     const auto committed = transaction.commit();
@@ -732,7 +732,7 @@ contracts::Result<void> ResourceStore::updateStatus(const TenantId& tenant, cons
                            " placed_on = ? WHERE resource_id = ?"));
         if (!prepared) return prepared.error();
         query.addBindValue(static_cast<int>(observed.observed));
-        query.addBindValue(observed.since);
+        query.addBindValue(static_cast<qlonglong>(observed.since));
         query.addBindValue(QString::fromStdString(observed.detail));
         query.addBindValue(optionalIdVariant(observed.placedOn));
         query.addBindValue(idVariant(id));
@@ -746,7 +746,7 @@ contracts::Result<void> ResourceStore::updateStatus(const TenantId& tenant, cons
                            " to_state, reason) VALUES (?, ?, ?, ?, ?)"));
         if (!prepared) return prepared.error();
         query.addBindValue(idVariant(id));
-        query.addBindValue(observed.since);
+        query.addBindValue(static_cast<qlonglong>(observed.since));
         query.addBindValue(static_cast<int>(previous));
         query.addBindValue(static_cast<int>(observed.observed));
         query.addBindValue(QString::fromStdString(observed.detail));
@@ -757,7 +757,7 @@ contracts::Result<void> ResourceStore::updateStatus(const TenantId& tenant, cons
         const auto prepared = database_.prepare(
             query, QStringLiteral("UPDATE resources SET updated_at = ? WHERE id = ?"));
         if (!prepared) return prepared.error();
-        query.addBindValue(observed.since);
+        query.addBindValue(static_cast<qlonglong>(observed.since));
         query.addBindValue(idVariant(id));
         if (!query.exec()) return storage("touch resource", query.lastError());
     }
@@ -814,7 +814,7 @@ contracts::Result<void> ResourceStore::place(const PlacementRecord& placement) {
         query.addBindValue(QString::fromStdString(placement.strategy));
         query.addBindValue(QString::fromStdString(placement.explanation));
         query.addBindValue(static_cast<int>(placement.priority));
-        query.addBindValue(placement.at);
+        query.addBindValue(static_cast<qlonglong>(placement.at));
         if (!query.exec()) return storage("insert placement", query.lastError());
     }
     {
@@ -958,7 +958,7 @@ contracts::Result<std::string> ResourceStore::allocateAddress(const TenantId& te
     insert.addBindValue(idVariant(tenant));
     insert.addBindValue(idVariant(owner));
     insert.addBindValue(allocated.value().reserved ? 1 : 0);
-    insert.addBindValue(allocated.value().reservedUntil);
+    insert.addBindValue(static_cast<qlonglong>(allocated.value().reservedUntil));
     if (!insert.exec()) return storage("insert allocation", insert.lastError());
     return allocated.value().address;
 }
@@ -1008,7 +1008,7 @@ contracts::Result<void> ResourceStore::saveDeployment(const DeploymentRecord& de
     query.addBindValue(deployment.maxInstances);
     query.addBindValue(deployment.upThresholdPercent);
     query.addBindValue(deployment.downThresholdPercent);
-    query.addBindValue(deployment.cooldownMs);
+    query.addBindValue(static_cast<qlonglong>(deployment.cooldownMs));
     query.addBindValue(QString::fromStdString(deployment.templateName));
     query.addBindValue(QString::fromStdString(deployment.version));
     query.addBindValue(QString::fromStdString(deployment.previousVersion));
@@ -1089,7 +1089,7 @@ contracts::Result<void> ResourceStore::appendEvent(const SimulationEvent& event,
                               " detail, seed) VALUES (?, ?, ?, ?, ?, ?)"));
     if (!prepared) return prepared.error();
     query.addBindValue(static_cast<qint64>(event.sequence));
-    query.addBindValue(event.at);
+    query.addBindValue(static_cast<qlonglong>(event.at));
     query.addBindValue(QString::fromStdString(event.type));
     query.addBindValue(QString::fromStdString(event.subject));
     query.addBindValue(QString::fromStdString(event.detail));

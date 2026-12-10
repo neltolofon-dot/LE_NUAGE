@@ -1,10 +1,52 @@
 # Persistance SQLite — schéma prévu
 
-**Spécification non implémentée.** Aucun schéma métier ni migration exécutée n’est revendiqué. Utiliser QtSql, requêtes préparées et paramètres liés ; ne jamais concaténer une entrée client dans SQL. Activer les clés étrangères, WAL, délai d’attente borné et transactions courtes. Un seul writer sérialisé par base ; chaque connexion reste dans son thread.
+**État : IAM, API et audit implémentés ; autres bases à réaliser.** F5 utilise `IamStore` et le
+schéma dédié `database/schema/iam_001.sql`, miroir du schéma exécutable dans
+`IamStore.cpp`. Les tests créent de vraies bases temporaires, les ferment et les
+rouvrent. Le grand schéma initial `001_initial.sql` reste une spécification du
+projet complet, pas une migration générale déjà intégrée.
+
+Utiliser QtSql, requêtes préparées et paramètres liés ; ne jamais concaténer une entrée client dans SQL. Activer les clés étrangères, WAL, délai d’attente borné et transactions courtes. Un seul writer sérialisé par base ; chaque connexion reste dans son thread.
+
+Dans IAM, les jetons sont stockés sous forme d'empreintes SHA-256, pas en clair.
+L'émission de la délégation et de sa session est transactionnelle. Les plafonds
+CPU/RAM/stockage et utilisateur sont persistés. Toute erreur de chargement de
+politique rend l'autorisation indisponible : ne jamais ignorer une politique
+corrompue, notamment un refus. Le provisionnement est local et doit être scellé.
+
+F7 utilise `database/schema/api_001.sql`, miroir du schéma exécutable dans
+`nimbus-api/src/Server.cpp`. `api_meta` conserve le seuil temporel anti-recul ;
+`api_nonces` conserve les nonces jusqu'à la fin de leur fenêtre d'admissibilité,
+avec index d'expiration ; `api_commands` contient l'empreinte métier liée à
+l'acteur, le résultat non sensible et son état de livraison d'audit.
+Les clés de signature et jetons de session ne sont pas persistés dans cette
+base. États : 0 incertain, 2 résultat connu/audit en attente, 1 terminé/audité.
+Ne pas supprimer une réservation incertaine pour permettre une nouvelle
+tentative. Voir `INTEGRATION-SECURITY.md` pour les limites inter-bases.
+
+F9 utilise `database/schema/audit_001.sql` : `audit_events` contient la chaîne,
+`audit_head` la tête authentifiée et `audit_anomalies` les alertes. Le condensat
+de ces alertes est inclus dans la tête signée ; les origines de référence sont
+dérivées des événements vérifiés, pas d'une table auxiliaire non authentifiée.
+La clé HMAC reste externe, distincte de celle des comptes. Ajout de l'événement,
+détection et mise à jour de tête sont dans une transaction locale.
+Le provisionnement n'initialise que les chemins neufs ; un fichier existant
+dont les tables ont été supprimées est refusé. Une ancienne copie complète
+valide reste indétectable sans ancre de fraîcheur externe.
+
+F9 ajoute sans effacer les données F7 `api_audit_meta` et
+`api_audit_delivery`. La preuve de fin expurgée est persistée dans la même
+transaction que le résultat et l'état 2. Une reprise conserve ses champs
+originaux ; une preuve corrompue ou incompatible avec l'acteur/résultat est
+refusée. Les nouvelles tentatives sont réautorisées séparément.
 
 ## Répartition et schéma logique
 
-Chaque ligne décrit les colonnes et contraintes minimales à formaliser dans la migration. Les identifiants sont des BLOB de 16 octets ; dates en `Tick` entier. Les références inter-bases sont vérifiées par les services, pas par des clés étrangères SQLite inexistantes entre bases indépendantes.
+Chaque ligne décrit la cible initiale, pas la liste exacte des migrations déjà
+exécutées. Les schémas IAM/API dédiés ci-dessus font autorité pour leur état
+actuel : identifiants en texte hexadécimal de 128 bits, dates en `Tick` entier.
+Les références inter-bases sont vérifiées par les services, pas par des clés
+étrangères SQLite inexistantes entre bases indépendantes.
 
 | Base / propriétaire | Table | Colonnes principales et contraintes prévues |
 |---|---|---|
