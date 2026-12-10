@@ -58,6 +58,7 @@ struct Local final : QObject {
     secrets::SecretStore secrets;
     privileges::PrivilegeAnalyzer privileges;
     QByteArray secret = QByteArray::fromHex(randomNonce());
+    QByteArray betaSecret = QByteArray::fromHex(randomNonce());
     TenantId tenant, foreign;
     UserId user, other;
     RoleId admin;
@@ -98,7 +99,7 @@ struct Local final : QObject {
         require(bool(engine->seedDemoTenant(tenant, "alpha")), "Engine bootstrap failed");
         require(bool(engine->seedDemoTenant(foreign, "beta")), "Second tenant engine bootstrap failed");
         server = std::make_unique<Server>(iam, authClock, engine.get(), &audit, dir.filePath("api.sqlite"),
-            std::map<QByteArray, Credential>{{"alpha", {user, secret}}, {"beta", {other, secret}}});
+            std::map<QByteArray, Credential>{{"alpha", {user, secret}}, {"beta", {other, betaSecret}}});
         require(server->setApplicationServices({&secrets, &privileges, &billing, user}) && server->listen(), "TCP listen failed");
     }
 };
@@ -116,7 +117,7 @@ struct Fixture {
     Worker worker;
     Local* local = nullptr;
     quint16 port = 0;
-    QByteArray secret, token, beta;
+    QByteArray secret, betaSecret, token, beta;
     unsigned key = 100;
     SceneReport* report;
     Callback callback;
@@ -124,11 +125,15 @@ struct Fixture {
     Fixture(std::uint64_t seed, SceneReport& r, Callback cb) : worker(seed), report(&r), callback(std::move(cb)) {
         auto ready = worker.ready.get_future();
         worker.start(); local = ready.get();
-        control([&] { port = local->server->port(); secret = local->secret; });
+        control([&] {
+            port = local->server->port();
+            secret = local->secret;
+            betaSecret = local->betaSecret;
+        });
         token = field(call("POST", "/sessions"), "sessionToken");
         beta = field(call("POST", "/sessions", {}, "beta"), "sessionToken");
         evidence("fixture", "Default API limits retained",
-                 "Independent authentication clock advances 100 ms per request; simulation clock remains separate");
+                 "Independent account keys; authentication clock advances 100 ms per request; simulation clock remains separate");
         // Reference seed VMs consume all disk in zone A. Retire only these
         // disposable fixture VMs through authenticated, audited commands.
         for (const auto* account : {"alpha", "beta"}) {
@@ -162,7 +167,10 @@ struct Fixture {
             local->authClock.advance(100);
             request.timestamp = local->authClock.now();
         });
-        std::unique_ptr<IApiClient> client = std::make_unique<TcpApiClient>(port, secret, 5000);
+        const auto& accountSecret = std::string(account) == "alpha" ? secret : betaSecret;
+        // A bounded demonstration deadline also accommodates sanitizer overhead;
+        // no retry or synthetic response is introduced.
+        std::unique_ptr<IApiClient> client = std::make_unique<TcpApiClient>(port, accountSecret, 30000);
         const auto response = client->call(request);
         require(bool(response), "Real TCP transport failed");
         // Show controlled fixture inputs, never authentication material or
@@ -385,7 +393,7 @@ void hostile(Fixture& f) {
     request.method = "POST"; request.path = "/sessions"; request.body = "{}"; request.keyId = "beta";
     request.nonce = randomNonce().toStdString();
     f.control([&] { request.timestamp = f.local->authClock.now(); });
-    TcpApiClient client(f.port, f.secret, 5000);
+    TcpApiClient client(f.port, f.betaSecret, 5000);
     const auto signedOnce = client.call(request);
     require(signedOnce && signedOnce.value().status == 201, "Initial signed request failed");
     const auto replayed = client.call(request);
@@ -489,21 +497,30 @@ void invoice(Fixture& f) {
         const auto copy = f.local->dir.filePath("jury-copy.sqlite");
         audit::AuditLog disposable(copy, f.local->auditKey, f.local->authClock);
         for (const auto& event : events.value()) require(bool(disposable.append(event)), "Audit copy failed");
-        require(disposable.verifyChain().value() == 0, "Audit copy invalid before alteration");
+        const auto pristine = disposable.verifyChain();
+        require(pristine && pristine.value() == 0, "Audit copy invalid before alteration");
         const auto connection = QUuid::createUuid().toString();
         bool changed = false;
         {
             auto db = QSqlDatabase::addDatabase("QSQLITE", connection);
             db.setDatabaseName(copy);
-            if (db.open()) { QSqlQuery query(db); changed = query.exec("UPDATE audit_events SET path='/jury-altered' WHERE sequence=2"); }
+            if (db.open()) {
+                QSqlQuery query(db);
+                changed = query.exec("UPDATE audit_events SET path='/jury-altered' WHERE sequence=2") &&
+                          query.numRowsAffected() == 1;
+            }
             db.close();
         }
         QSqlDatabase::removeDatabase(connection);
         require(changed, "Disposable audit alteration failed");
         const auto broken = disposable.verifyChain();
-        f.evidence("audit", "Jury alteration localized in disposable copy", broken ? std::to_string(broken.value()) : "failure",
+        f.evidence("audit", "Jury alteration localized in disposable copy",
+            broken ? std::to_string(broken.value()) : toString(broken.code()),
             broken && broken.value() == 2);
-        require(f.local->audit.verifyChain().value() == 0, "Original audit was affected");
+        const auto original = f.local->audit.verifyChain();
+        f.evidence("audit", "Original journal intact after disposable alteration",
+            original ? std::to_string(original.value()) : toString(original.code()),
+            original && original.value() == 0);
     });
 }
 }
