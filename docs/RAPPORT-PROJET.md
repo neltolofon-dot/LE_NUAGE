@@ -4,7 +4,7 @@
 
 - **Enseignant** : ADEBIYI Charbel G. Styv
 - **Années académiques** : 2026–2027
-- **Équipe locale identifiée** : TOLOFON Nelkaël (« Nel » — architecture/contrats, F5–F10, F12, API, console, Chacal) et EDJROSSE Steve (F1–F4, F11, moteur réel, `hotes`, support Windows de la PR #2). Le cahier des charges prévoit trois étudiants : le troisième membre n'est pas nommé dans les documents locaux et doit être complété par le groupe, sans attribution fictive.
+- **Membres du groupe** : EDRJOSSE Steve, DOVENON Jerry et TOLOFON Nelkaël. Contributions techniques attestées : Nel (architecture, F5–F10, F12, API, console) et Steve (F1–F4, F11, moteur, support Windows). La contribution de Jerry doit être confirmée avec lui.
 - **Version étalonnage** : Projet7_Nuage_de_Calavi_VERSION_ETUDIANT.pdf (non redistribué)
 - **Dépôt** : `/home/umbra/Workspace/Labs/NIMBUS/LE_NUAGE`, branche `feat/security-console`
 
@@ -58,11 +58,11 @@ Le texte intégral a été extrait via `pdftotext -layout` et comparé au texte 
 | Scène | Objectif | Moteur | Points clés pour le jury |
 |---|---|---|---|
 | **1 — Ouverture** | Valider CIDR, allocation IP, groupes sécurité | Services réels + TCP | Plages valides, aucune collision, groupes appliqués, topologie fidèle |
-| **2 — Premiers clients** | Placement concurrent, anti-affinité, refus capacité | Services réels + TCP | Gabarit et anti-affinité du jury respectés ; refus capacité justifié |
+| **2 — Premiers clients** | Placement concurrent, anti-affinité, refus capacité | Services réels + TCP | Gabarit paramétrable et anti-affinité prédéfinie respectés ; refus capacité justifié |
 | **3 — Panne** | Replacement après panne d'hôte/zone | Services réels + TCP | Réparation prioritaire, état clair, placement pas zone morte |
 | **4 — Pic de charge** | Montée/descente stable, rollback | Services réels + TCP | Montée/descente stable, rollback automatique démontré |
 | **5 — Laboratoire local** | Refus rejeu/signature, absent/étranger uniformes | Services réels + TCP | Requêtes fixes contre fixture autorisée ; pas de cible externe |
-| **6 — Privilèges** | Trois chemins, analyse/simulateur, correction | Services réels + TCP | Trois chemins visibles, exploitation simulée, suppression voie |
+| **6 — Privilèges** | Trois chemins, analyse/simulateur, correction | Services réels + TCP | Trois chemins visibles, simulation hypothétique et correction vérifiée |
 | **7 — Facture/preuve** | Usage réel, recalcul indépendant, ligne falsifiée localisée | Services réels + TCP | Facture entière vérifiable, première entrée fautive localisée |
 
 ## Commandes et résultats validés
@@ -80,7 +80,7 @@ QT_QPA_PLATFORM=offscreen ctest --test-dir build-freeze-debug --output-on-failur
 cmake --preset asan -B build-freeze-asan -DNIMBUS_WERROR=ON
 cmake --build build-freeze-asan -j2
 ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 QT_QPA_PLATFORM=offscreen \
-  ctest --test-dir build-freeze-asan --output-on-failure  # 44/44, fuites détectées
+  ctest --test-dir build-freeze-asan --output-on-failure  # 44/44, détection des fuites activée
 
 # Vérification TSan scène 1 (ciblée)
 cmake --preset tsan -B build-freeze-tsan -DNIMBUS_WERROR=ON
@@ -113,9 +113,10 @@ git ls-remote origin feat/security-console  # comparer au SHA du freeze b8a3a04 
 
 | Responsable | Apports |
 |---|---|
-| **Nel** | Architecture et coordonation F5–F10, F12, API, console, Chacal. Contrats, IAM, audit, coffre, analyseur, facturation, design system. |
+| **Nel** | Architecture et coordination F5–F10, F12, API, console, Chacal. Contrats, IAM, audit, coffre, analyseur, facturation, design system. |
 | **Steve** | F1–F4, F11, moteur réel et `hotes`. CIDR maison, IPAM, groupes stateful, isolation, appairage, stratégies, capacités/quotas/priorités, préemption, réconciliation, déploiements, autoscaling, rollout/rollback, événements déterministes. |
-| **Orchestrateur** | Intégration/validation/publication, merges disjoints, règles Git, documentation finale, TSan mailbox fixes. |
+| **Jerry** | Membre du groupe ; contribution technique à confirmer, sans attribution fictive. |
+| **Assistance IA** | Outils d'aide à l'intégration, à la validation et à la documentation, à déclarer dans le rapport. |
 
 ## Conclusion
 
