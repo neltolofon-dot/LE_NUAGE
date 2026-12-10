@@ -46,9 +46,31 @@ gardes de compilation/portabilité ont été ajoutés, à relire par Nel).
   fichiers, puis validation visuelle de l'aperçu console dans une session
   graphique.
 
+## Documentation de soutenance — `docs/soutenance/`
+
+Dossier technique préparé sur `feat/quality-assurance`, à partir du code
+réellement présent (aucune scène 5–10, aucun raccordement `ICloudEngine`).
+
+- **Fichiers** : `README.md`, `01-classes-moteur.md`, `02-sequences.md`,
+  `03-schema-sqlite.md`, `04-algorithmes.md`, `05-demo-scenes.md`,
+  `06-questions-jury.md`, `07-tests-limitations.md`, `08-contribution.md`.
+- **Contenu** : diagrammes de classes et de séquence (Mermaid), schéma SQLite
+  avec dictionnaire, explication F1/F2/F3/F4/F11, guide des scènes 1–4,
+  questions/réponses jury, rapport de tests et limites, contribution détaillée.
+- **Preuves rejouées** : `ctest --test-dir build-windows-debug` → 30/30
+  (48,09 s) ; `hotes --scene all --seed 20261209` → 34/27/23/14 = 98 contrôles,
+  0 échec, code 0 ; `--scene 5` et `--seed abc` → code 2.
+- **Limites rappelées dans le dossier** : scènes 5–10 absentes, moteur non
+  raccordé à l'API/console, F4/F11 non persistés par les scènes, sanitizers
+  indisponibles sous MinGW, ACL NTFS non vérifiable, console non validée
+  visuellement.
+- **Prochaine action** : relecture Nel des gardes de portabilité, puis
+  raccordement du moteur à `ICloudEngine` et validation des scènes restantes.
+
 ## État courant
 
-- **Branche** : `feat/cloud-engine`, créée depuis le socle (`main`).
+- **Branche** : `feat/quality-assurance` (issue de `feat/security-console`) ;
+  `feat/cloud-engine` reste la branche de développement du moteur.
 - **Responsabilités** : F1, F2, F3, F4, F11 et simulateur `hotes`.
 - **Dernière validation** : build Ninja Debug avec `NIMBUS_WERROR=ON` + `ctest`
   → **19/19 tests passent**, dont `hotes.scenes` (9) et
