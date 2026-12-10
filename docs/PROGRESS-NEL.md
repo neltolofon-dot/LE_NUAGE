@@ -615,3 +615,92 @@ directement, avec un périmètre volontairement limité. Ce n'est pas une refont
 complète : pas de nouvelle sidebar structurelle, pas de dialogues dédiés
 supplémentaires, pas de captures de direction artistique validées avec le jury.
 Aucune fusion vers `main`. Publication : voir `git log -1`.
+
+## Refonte premium de la console — 10/12/2026
+
+Reprise de la direction « clarté professionnelle » pour livrer la refonte
+complète demandée, sans modifier les contrats, `nimbus-api`, `nimbus-core` ni
+les travaux de Steve. Base : `67c7675`. Commit de code :
+`d6870ee63ecfeca08554a0e91c366f1521b3f0bf` (à publier avec cette note).
+
+### Livré
+
+- **Design system centralisé** : `DesignTokens` (palette, espacements, rayons,
+  polices), `Theme` (QSS généré, QPalette, Fusion, préférence de mouvement
+  persistée, repolish des propriétés dynamiques), `Components` (sidebar,
+  topbar, cartes, pastilles, jauges, dialogues), `PagesCommon`, et neuf pages
+  séparées dans `QStackedWidget`.
+- **Marque Nimbus** : signature « Cloud Control Platform », slogan « Complex
+  infrastructure. Simple control. », logotype, icône d’application,
+  illustration de connexion, **46 SVG** embarqués dans `resources.qrc`
+  (3 marque + 43 icônes). Aucun emoji-icône, aucun asset tiers, aucun réseau.
+- **Shell** : sidebar réductible 248 ↔ 84 px avec 9 entrées, fil d’Ariane,
+  recherche, locataire, pastille de session, menu utilisateur, raccourcis
+  `Ctrl+1..9`, `Ctrl+R`, `Ctrl+K`, `Ctrl+,`, états chargement/vide/erreur.
+- **Pages** : connexion brandée ; vue d’ensemble pilotée par `/dashboard` ;
+  ressources (table, filtres, détail, création) ; topologie QPainter
+  (zones, nœuds, zoom, pan, sélection, recentrage, pulsation) ; identités
+  (répertoire, associations, éditeur JSON coloré, validation serveur,
+  installation idempotente, simulateur) ; sécurité (audit, anomalies, CSV,
+  analyse de privilèges) ; secrets (liste, révélation temporaire, versions,
+  rotation) ; facturation (quotas/usage, facture vérifiable, PDF) ;
+  laboratoire (horloge, injection, chronologie, déploiement) ; paramètres.
+- **Dialogues dédiés** : création de ressource, création de secret,
+  confirmation, changement d’état désiré. Aucun bouton décoratif.
+- **Mise en page** : chaque page dans un `QScrollArea`, largeur minimale
+  contrôlée par test aux trois tailles ; aucune donnée fictive présentée comme
+  réelle ; la mention « Données de démonstration » apparaît quand le jeu
+  `reseau-alpha` / `vm-demo-*` est détecté.
+- **Nettoyage** : l’ancienne base `Style.cpp/.hpp` (feuille morte) est supprimée ;
+  la pastille de session rejoint `Theme`. `ApiSession` n’injecte plus de clé
+  d’idempotence dans `/policies/validate`, qui est une vérification pure.
+
+### Tests et captures
+
+`test_workflows.cpp` conserve tous les parcours existants et ajoute
+`premiumNavigationAndScreens` : navigation réelle des 9 pages, filtre démo,
+ouverture/annulation des dialogues, création d’un secret fictif, réduction de
+la sidebar, `Ctrl+3`, `Ctrl+K`, confirmation modale, et captures aux tailles
+1280×720, 1366×768, 1920×1080 avec contrôle de non-débordement horizontal.
+Le premier passage a échoué sur la page identités (contenu 1092 px pour un
+viewport de 1032 px) ; les textes d’aide et les sélecteurs ont été contraints,
+puis le test est repassé.
+
+**38 captures** dans `/tmp/opencode/f12-captures/` : 10 pages × 3 tailles,
+`dashboard-*` et `policies-*` issus des parcours existants, et les deux
+dialogues. Le secret de test est fictif et masqué ; aucune valeur réelle.
+
+### Validation exécutée
+
+```sh
+cmake -S . -B build-premium-debug -DCMAKE_BUILD_TYPE=Debug -DNIMBUS_WERROR=ON -DBUILD_TESTING=ON
+cmake --build build-premium-debug -j$(nproc)
+QT_QPA_PLATFORM=offscreen ctest --test-dir build-premium-debug --output-on-failure
+cmake -S . -B build-premium-asan -DCMAKE_BUILD_TYPE=Debug -DNIMBUS_WERROR=ON -DBUILD_TESTING=ON \
+  -DCMAKE_CXX_FLAGS='-fsanitize=address -fno-omit-frame-pointer -fno-sanitize-recover=all'
+cmake --build build-premium-asan -j$(nproc)
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 QT_QPA_PLATFORM=offscreen \
+  ctest --test-dir build-premium-asan --output-on-failure
+```
+
+- Compilations Debug et ASan : sorties 0, aucun `warning:`/`error:`.
+- **Debug : 35/35** (59,76 s), **ASan : 35/35** (101,79 s), sorties 0.
+- Console seule : `test-console` 6/6 ; `test-console-workflows` 6/6
+  (4 parcours + init/cleanup, 18,1 s).
+- Deux parcours ciblés ont été exécutés avant la suite complète ;
+  logs : `/tmp/opencode/premium-asan-{configure,build,ctest}.log`,
+  `/tmp/opencode/premium-debug-ctest.log`.
+
+### Limites
+
+Pas de thème sombre ni de sélecteur de densité. JetBrains Mono absente :
+repli monospace documenté, Inter utilisée. Captures produites par
+`QWidget::grab()` sous `QT_QPA_PLATFORM=offscreen` : elles valident la mise en
+page Qt, pas un écran physique ni la haute densité. Le sous-agent designer
+n’ayant pas pu être utilisé (limite fournisseur), la direction a été appliquée
+directement. Les limites fonctionnelles F12 restent : pas de suppression
+d’utilisateurs/groupes/rôles/politiques au-delà de la création, des
+associations et de l’installation ; certaines opérations avancées passent par
+des formulaires/JSON ciblés. Le rejeu F4 reste limité au monde moteur, sans
+facturation ; `api_commands.state0` reste en quarantaine ; pas de TSan, pas de
+Windows, sept scènes PDF non déclarées terminées. Aucune fusion vers `main`.
